@@ -552,6 +552,7 @@ function makeLocal(conn){
     set_variable: inp => api("PUT","/manager/logic/variable/"+inp.variableId, {value:inp.value}),
     update_variable: inp => api("PUT","/manager/logic/variable/"+inp.variableId, {value:(inp.variable||{}).value}),
     /* Homey wants the owner uri and the card's full id, e.g. homey:device:<id> and homey:device:<id>:clean_rooms_with_config */
+    search_flow_card_autocomplete_argument: inp => { const k = inp.cardId.lastIndexOf(":"); return api("GET","/manager/flow/flowcardaction/"+encodeURIComponent(inp.cardId.slice(0,k))+"/"+encodeURIComponent(inp.cardId)+"/autocomplete?name="+encodeURIComponent(inp.argumentId)+"&query="+encodeURIComponent(inp.query||"")).then(r => ({results:r})); },
     async run_flow_card_action(inp){
       const k = inp.cardId.lastIndexOf(":"), uri = encodeURIComponent(inp.cardId.slice(0,k)), body = {args:inp.args||{}};
       try { return await api("POST","/manager/flow/flowcardaction/"+uri+"/"+encodeURIComponent(inp.cardId)+"/run", body); }
@@ -972,6 +973,34 @@ function viewLjus(){
 const WHITES = [["Stearin",1],["Varmvit",.8],["Neutral",.5],["Dagsljus",.15]];
 const COLORS = [["Röd",0,1],["Orange",.07,1],["Gul",.14,1],["Bajen",.39,1],["Turkos",.5,1],["Blå",.64,1],["Lila",.76,1],["Rosa",.9,.75]];
 /* redraws keep the pop-up where it was scrolled, so a tap on a choice doesn't jump to the top */
+/* Twinkly: moving effects ("movies") stored on the lights, listed live from the Twinkly app's flow card */
+const isTwinkly = d => d && d.state && "has_movie_support" in d.state;
+const twCard = id => "homey:device:"+id+":changeMovie";
+async function twLoad(id, force){
+  const c = S.tw = S.tw || {}; if (!force && c[id] && (c[id].list || c[id].busy)) return; c[id] = Object.assign(c[id]||{}, {busy:true, err:null});
+  try {
+    const r = await S.mcp.callTool(HOMEY, "search_flow_card_autocomplete_argument", {cardId:twCard(id), cardType:"action", argumentId:"movie", query:""});
+    const p = r && (r.payload || r), arr = (p && (p.results || p)) || [];
+    c[id].list = (Array.isArray(arr) ? arr : []).filter(x => x && typeof x.movie === "string" && typeof x.name === "string");
+  } catch(e){ c[id].err = errText(e); }
+  c[id].busy = false; if (S.sheet && S.sheet.id === id) renderSheet();
+}
+function twinklyBlock(d){
+  const c = (S.tw||{})[d.id] || {}, cur = (S.twCur||{})[d.id];
+  if (!c.list && !c.busy && !c.err) setTimeout(() => twLoad(d.id), 0);
+  const nm = x => x.movie === "RNG" ? "Slumpa" : x.name.replace(/\s+$/,"");
+  return '<div class="lbl row" style="justify-content:space-between"><span>Effekter</span><button type="button" class="more" data-act="twreload" data-id="'+d.id+'" style="text-transform:none;letter-spacing:0">Uppdatera</button></div>'+
+    (c.list && c.list.length ? '<div class="chips" style="margin-top:4px">'+c.list.map((x,i) => '<button type="button" class="chip" data-act="twfx" data-id="'+d.id+'" data-i="'+i+'" aria-pressed="'+(cur===x.movie)+'">'+esc(nm(x))+'</button>').join("")+'</div>'
+      : c.busy ? '<div class="muted small">Hämtar effekterna från slingan…</div>' : c.err ? '<div class="muted small">'+esc(c.err)+'</div>' : '<div class="muted small">Inga effekter sparade på slingan.</div>')+
+    '<div class="xs muted" style="margin-top:8px">Effekterna är de som är sparade på slingan. Lägg till fler i Twinkly-appen, så dyker de upp här. Väljer du en färg ovanför slutar effekten.</div>';
+}
+async function twPlay(id, i, btn){
+  const x = (((S.tw||{})[id]||{}).list||[])[i]; if (!x) return;
+  if (btn) btn.classList.add("busy"); buzz();
+  try { await S.mcp.callTool(HOMEY, "run_flow_card_action", {cardId:twCard(id), args:{movie:x}}); (S.twCur = S.twCur || {})[id] = x.movie; toast(x.movie === "RNG" ? "Slumpar en effekt" : "Effekt: "+x.name.trim()); renderSheet(); invalidate("list_devices", 2000); }
+  catch(e){ toast(errText(e)); }
+  finally { if (btn) btn.classList.remove("busy"); }
+}
 function renderSheet(){
   const old = document.querySelector("#sheetHost .sheet"), key = S.sheet ? JSON.stringify(S.sheet) : "", same = old && S.sheetKey === key, top = old ? old.scrollTop : 0;
   const fe = document.activeElement, fsel = fe && fe.closest && fe.closest(".sheet") && fe.dataset && fe.dataset.act ? '[data-act="'+fe.dataset.act+'"]'+["k","v","r","cap","id"].filter(k => fe.dataset[k] != null).map(k => '[data-'+k+'="'+CSS.escape(fe.dataset[k])+'"]').join("") : null;
@@ -1006,6 +1035,7 @@ function renderSheetBody(){
       '<div class="note">Dra i rutan. Åt sidan byter färg, nedåt blir den blekare.</div><div class="swatches">'+COLORS.map(c => '<button type="button" class="swatch" data-act="color" data-h="'+c[1]+'" data-s="'+c[2]+'"><i style="background:'+hsCss(c[1],c[2])+'"></i>'+c[0]+'</button>').join("")+'</div>';
   }
   if (peers.length) h += '<div class="btnrow" style="margin-top:18px"><button type="button" class="btn" data-act="copyroom">Samma ljus på '+peers.length+' till i '+esc(zoneOf(d))+'</button></div>';
+  if (isTwinkly(d)) h += twinklyBlock(d);
   host.innerHTML = h + '</div></div>';
   const pad = $("#pad"); if (pad) bindPad(pad, d.id);
   bindSheetDrag();
@@ -1993,6 +2023,8 @@ document.addEventListener("click", e => {
     if (Object.keys(m).length) setCaps(m, "Samma ljus i hela "+zoneOf(d), b);
   }
   else if (a === "favto"){ S.favTo = id; render(); }
+  else if (a === "twfx"){ twPlay(b.dataset.id, Number(b.dataset.i), b); }
+  else if (a === "twreload"){ twLoad(b.dataset.id, true); renderSheet(); }
   else if (a === "jul"){ setJul(!julOn(), b); }
   else if (a === "pricelamp"){ setPriceLamp(!priceLampOn(), b); }
   else if (a === "favtab"){ S.favTab = b.dataset.v; render(); }
