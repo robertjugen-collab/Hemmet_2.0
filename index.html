@@ -903,6 +903,8 @@ async function setPriceLamp(on, btn, quiet){
 /* fixed colours in the Sverige scene: Överskåp yellow, the short kitchen LED strip blue */
 const SWE_FIX = {"5a3ed0c0-1bd7-45fe-a925-3ff30ee68e28":.14, "3536ef70-e54a-4f37-9077-1e6381c92a57":.61};
 /* Sverige and Bajen are modes: on pauses the price colour, off puts the lamps back and resumes it */
+/* Bajen: Överskåp white, Led-list kök kort green; the rest alternate */
+const BAJ_FIX = {"5a3ed0c0-1bd7-45fe-a925-3ff30ee68e28":"white", "3536ef70-e54a-4f37-9077-1e6381c92a57":"green"};
 const MODES = ["sverige","bajen"];
 function modeOff(btn){
   const c = cfg(), prev = {}; Object.keys(c.modePrev||{}).forEach(k => { if (S.byId[k]) prev[k] = c.modePrev[k]; });
@@ -920,7 +922,7 @@ function applyScene(id, btn){
     else if (id === "fokus"){ if (!hasDim(d)) return; c.onoff = true; c.dim = 1; if (hasTemp(d)) { c.light_temperature = .25; if (hasColor(d)) c.light_mode = "temperature"; } }
     else if (id === "film"){ if (hasColor(d)) Object.assign(c, {onoff:true, dim:.2, light_mode:"color", light_hue:.68, light_saturation:.9}); else if (hasDim(d) && d.state.onoff) c.dim = .12; else return; }
     else if (id === "sverige"){ if (!hasColor(d)) return; Object.assign(c, {onoff:true, dim:.85, light_mode:"color", light_saturation:1, light_hue:SWE_FIX[d.id] != null ? SWE_FIX[d.id] : (i++ % 2) ? .14 : .61}); }
-    else if (id === "bajen"){ if (!hasColor(d)) return; Object.assign(c, {onoff:true, dim:.85}, (i++ % 2) ? {light_mode:"temperature", light_temperature:.2} : {light_mode:"color", light_hue:.39, light_saturation:1}); }
+    else if (id === "bajen"){ if (!hasColor(d)) return; const w = BAJ_FIX[d.id] ? BAJ_FIX[d.id] === "white" : !!(i++ % 2); Object.assign(c, {onoff:true, dim:.85}, w ? {light_mode:"temperature", light_temperature:.2} : {light_mode:"color", light_hue:.39, light_saturation:1}); }
     m[d.id] = c;
   });
   if (!Object.keys(m).length){ toast("Inga lampor att ställa om"); return; }
