@@ -1939,7 +1939,33 @@ function render(){
   const ok = S.devices && !S.err.dev;
   $("#status").innerHTML = '<span class="dot '+(S.noMcp?"":ok?"ok":S.err.dev?"bad":"warn")+'"></span><span>'+(S.showCfg?"Inte ansluten":S.noMcp?"Inte ansluten":ok?(S.via==="fjärr"?"Fjärr · ":"Live · ")+tFmt.format(S.devAt):S.err.dev?"Ingen kontakt":"Ansluter…")+'</span>';
   S.dirty = false;
+  masonry();
 }
+/* wide screens: pack cards into columns so a tall card doesn't leave holes beside it (keeps reading order) */
+function masonry(){
+  document.querySelectorAll("#main .grid").forEach(g => {
+    const items = [...g.children].filter(e => !e.classList.contains("mcol") && !(e.classList.contains("stack") && !e.children.length));
+    const cols = getComputedStyle(g).gridTemplateColumns.split(" ").filter(Boolean).length;
+    if (cols < 2 || items.length <= cols) return;
+    const cs = Array.from({length:cols}, () => { const c = document.createElement("div"); c.className = "stack mcol"; return c; }), h = new Array(cols).fill(0);
+    cs.forEach(c => g.appendChild(c));
+    items.forEach(e => { let k = 0; for (let i = 1; i < cols; i++) if (h[i] < h[k] - 2) k = i; cs[k].appendChild(e); h[k] += e.getBoundingClientRect().height + 14; });
+    g.classList.add("masoned");
+  });
+  /* then even out: move the last card of the tallest column to the shortest while that lowers the tallest */
+  document.querySelectorAll("#main .grid").forEach(g => {
+    const cols = [...g.children].filter(e => e.classList.contains("stack") && getComputedStyle(e).display !== "none");
+    if (cols.length < 2 || getComputedStyle(g).gridTemplateColumns.split(" ").filter(Boolean).length < 2) return;
+    for (let n = 0; n < 8; n++){
+      const hs = cols.map(c => c.getBoundingClientRect().height), hi = hs.indexOf(Math.max(...hs)), lo = hs.indexOf(Math.min(...hs));
+      const top = cols[hi], last = top.lastElementChild; if (hi === lo || !last || top.children.length < 2) break;
+      const ch = last.getBoundingClientRect().height + 14;
+      if (hs[lo] + ch >= hs[hi] - 20) break;
+      cols[lo].appendChild(last);
+    }
+  });
+}
+let masonT; window.addEventListener("resize", () => { clearTimeout(masonT); masonT = setTimeout(render, 250); });
 const vIdx = v => VIEWS.findIndex(x => x[0] === v);
 function route(){
   const h = (location.hash||"").replace("#",""), v = VIEWFN[h] ? h : "hem"; if (v === S.view) return;
