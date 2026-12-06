@@ -234,6 +234,12 @@ button.day{width:100%;margin:0;background:none;border:0;border-top:1px solid var
 .bajen{background:linear-gradient(160deg,#0b6e3c,#0b3d26 60%,#0d2219);color:#fff;border:0;position:relative;overflow:hidden;padding-bottom:24px}
 .bajen::after{content:"";position:absolute;left:0;right:0;bottom:0;height:7px;background:repeating-linear-gradient(90deg,#14a35b 0 26px,#f4f7f5 26px 52px)}
 .bajen .muted{color:#cdeedd}.bajen .ci{background:rgba(255,255,255,.16);color:#fff}
+button.li{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);min-width:0;width:100%;cursor:pointer}button.li::after{content:"›";color:var(--muted);margin-left:2px}button.li:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mhint{text-align:center;font-size:12px;opacity:.75;margin-top:8px}
+.sheet .crest{background:var(--surface-2);border-color:var(--line);color:var(--ink)}.sheet .crest.me{background:#14a35b;color:#fff;border-color:#14a35b}
+.tl{display:grid;grid-template-columns:1fr 44px 1fr;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}.tl .m{text-align:center;font-weight:700;color:var(--muted)}.tl .h{text-align:right}
+.stb{margin:8px 0}.stb .row{font-size:13px}.stb .bars{display:flex;gap:4px;margin-top:3px}.stb .bars i{display:block;height:6px;border-radius:3px;background:var(--line)}.stb .bars i.a{background:var(--accent)}
+.form{display:inline-flex;gap:3px}.form i{font-style:normal;width:20px;height:20px;border-radius:5px;display:grid;place-items:center;font-size:11px;font-weight:800;color:#fff}.form .W{background:var(--ok)}.form .D{background:var(--warn)}.form .L{background:var(--bad)}
 .match{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;text-align:center}
 .crest{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:12px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);margin:0 auto 6px}
 .crest.me{background:#14a35b;border-color:#fff}
@@ -377,14 +383,14 @@ const VAR = {
   pist:"174e3263-2aab-4d48-9fbc-31fdbfd714c9",
   camVal:"ac71e29c-5d2d-4dee-b363-c48d8413221e", camImg:"e6186bf9-7fba-4b94-b057-b586503f4d6e",
   wx:"db6c5f28-514b-4a21-a6cd-bcae0ac9d552", snow:"9cab7519-d396-44eb-90a2-5d39494b7742", wxOld:"4128e108-e4da-47c4-b374-ddb9fc18cdef",
-  hFix:"755c78e2-d9e4-40df-9848-7f529e4e8df7", hTeam:"f376742d-cdd2-40dd-be7a-0b2fac9233f1", hTable:"e57faf29-661f-4aec-b1f7-049c8b61caa9", hRound:"0edf3965-9276-406b-bd7d-7563ea222901",
+  hFix:"755c78e2-d9e4-40df-9848-7f529e4e8df7", hTeam:"f376742d-cdd2-40dd-be7a-0b2fac9233f1", hTable:"e57faf29-661f-4aec-b1f7-049c8b61caa9", hRound:"0edf3965-9276-406b-bd7d-7563ea222901", mReq:"18c3c125-5d17-441f-bb24-8bb517ff0416", mDet:"6dfc64cc-692f-431a-afcf-6e365a301f2f",
   price:"a7d566ec-9dae-46d8-8325-a22eb4a18b1b", sl:"ab7c6af4-0cb2-49e5-9f52-60978a5cbb94", spot:"6f1c3f7d-e625-41d3-b64d-9a4c5577cd63", exr:"80ead3f4-2bd2-4bc4-ac4d-c6a400ba33be", cfg:"d0d666ef-c994-426b-838e-9a741c13ea4d", sweFix:"17a3f77f-b372-4212-aac3-b5918cadce2c", sweTeam:"0509ac9c-9939-414d-8d18-0497910e4f2d", priceLamp:"7e6a36c0-5182-4958-bedc-40f05db6584a", sweTab:"cb348425-c7b6-492f-a01f-b6807e654749", sweTabAlt:"c8a6408d-d018-4bba-b3a0-d4e29a2808cc", sweTabUrl:"388bc83b-49e7-4959-99ea-e88aaf223922", fav:"8805c016-c1d6-4d9c-8981-0137448971a2"
 };
 /* ski resorts whose webcams Homey can fetch, see the flow "App: Webbkameror skidorter" */
 const CAM_RESORTS = ["Kläppen","Romme Alpin","Kungsberget"], CAM_FLOW = "08329429-9d0a-4e9e-961d-2a128094ce5d";
 /* our place names -> OnTheSnow slugs for the piste snow reports (flow "App: Pistsnö skidorter") */
 const PIST_SLUG = {"Riksgränsen":"riksgransen","Björkliden":"bjoerkliden","Dundret":"dundret","Kåbdalis":"kaebdalis","Hemavan":"hemavan","Kittelfjäll":"kittelfjall","Åre":"are","Storlien":"storlien","Bydalsfjällen":"bydalsfjallen","Ramundberget":"ramundberget","Funäsdalen":"funasdalsberget","Tänndalen":"tanndalen-hamrafjallet","Vemdalsskalet":"vemdalen","Klövsjö":"vemdalen","Lofsdalen":"lofsdalen","Idre Fjäll":"idre-fjall","Järvsö":"jarvsobacken","Stöten":"stoeten-in-salen","Lindvallen":"lindvallen-hoegfjallet","Kläppen":"klappen-ski-resort","Orsa Grönklitt":"orsa-groenklitt","Kungsberget":"kungsberget","Branäs":"branas","Romme Alpin":"romme-alpin","Säfsen":"safsen","Isaberg":"isaberg"};
-const FLOW = {wx:"c38fbeea-d4b4-4e66-a937-d9a187e26d26", snow:"23b8c4c1-b04d-4755-9f95-9e92cacf2d42", ham:"c60a1dcc-6fb1-49bf-bec7-1f3c9d70c873", swe:"3887a9be-89be-4d8f-8e8a-90f33fa164ce", sweTab:"cbd0676e-2c6d-4837-8cd1-b4c074b404e2", local:"c3a3d42c-4a2f-4298-8c6b-e1dd4283ded2"};
+const FLOW = {match:"cafd27c3-dd5c-45ff-8d1c-a9b171336f8b", deep:"f7365330-4461-41dc-b61e-a57718a7f884", wx:"c38fbeea-d4b4-4e66-a937-d9a187e26d26", snow:"23b8c4c1-b04d-4755-9f95-9e92cacf2d42", ham:"c60a1dcc-6fb1-49bf-bec7-1f3c9d70c873", swe:"3887a9be-89be-4d8f-8e8a-90f33fa164ce", sweTab:"cbd0676e-2c6d-4837-8cd1-b4c074b404e2", local:"c3a3d42c-4a2f-4298-8c6b-e1dd4283ded2"};
 const QUICK = [
   {label:"God morgon", act:"morning", ic:"sun", c:"var(--lamp)"},
   {label:"Kom hem", flow:"dacace76-5b40-4ab6-a28a-f761d5dcc206", ic:"home", c:"var(--accent)"},
@@ -403,9 +409,9 @@ const FAV_TO = [{id:"fa3d482e-eefa-41e1-ad77-22c6dbd41941", name:"Kök", flow:"f
 const FAVS = [["21","181.FM Christmas Kids","r"],["19","Dansbandskanalen","r"],["39","Feel Good Morning Mix","l"],["16","Här är jag","l"],["17","Idioter","l"],["22","Julradio","r"],["23","JULRADIO.se","r"],["40","Lugn frukostmorgon","l"],["24","Lugna Favoriter","r"],["25","Mix Megapol","r"],["42","MORGON PEPP","l"],["38","Morgonmys","l"],["41","Morning Coffee","l"],["26","P3","r"],["27","P3 Star","r"],["18","P4 Uppland","r"],["28","Radio 107.5","r"],["29","Radio Seven","r"],["30","Radioapans knattekanal","r"],["31","RIX FM","r"],["43","SKÖN MORGON","l"],["32","The Voice","r"],["33","Vinyl 107","r"],["15","VM Fotboll Sverige","l"]];
 const GCAL = "Google Calendar";
 const LOCAL = [
-  {v:"594be1a6-18f3-4b70-8b33-2f9e138d4d90", title:"Roslagsalliansen P12", sport:"Innebandy · Pojkar röd div 3 grupp 2", me:/Roslagsalliansen/i, c:"#ff7a4d", url:"https://www.laget.se/IBFRoslagsalliansenP11Rimbo"},
-  {v:"849e7073-0b78-4c32-a5a3-611a3ff63f83", title:"Rånäs IF herr", sport:"Fotboll · Herr div 8 Östra", me:/Rånäs/i, c:"#2f7de1", url:"https://www.laget.se/ranasifherr"},
-  {v:"20ddd437-25f1-488f-89d0-1768022d1de6", title:"Rånäs IF P11/12", sport:"Fotboll · P14 år Lätt 2", me:/Rånäs/i, c:"#2f7de1", url:"https://www.laget.se/RIF11-12"}
+  {v:"594be1a6-18f3-4b70-8b33-2f9e138d4d90", g:"4e70c806-296e-45c9-8fac-8f81d3ebd3ce", title:"Roslagsalliansen P12", sport:"Innebandy · Pojkar röd div 3 grupp 2", me:/Roslagsalliansen/i, c:"#ff7a4d", url:"https://www.laget.se/IBFRoslagsalliansenP11Rimbo"},
+  {v:"849e7073-0b78-4c32-a5a3-611a3ff63f83", g:"26278ebf-4baf-412a-985d-afd51c016eeb", title:"Rånäs IF herr", sport:"Fotboll · Herr div 8 Östra", me:/Rånäs/i, c:"#2f7de1", url:"https://www.laget.se/ranasifherr"},
+  {v:"20ddd437-25f1-488f-89d0-1768022d1de6", g:"b4a1d073-9c3a-4b9c-89ef-5b14ba4a2bbc", title:"Rånäs IF P11/12", sport:"Fotboll · P14 år Lätt 2", me:/Rånäs/i, c:"#2f7de1", url:"https://www.laget.se/RIF11-12"}
 ];
 /* Places in the same order as the Homey flow "App: Snö i Sverige och skidorter" asks Open-Meteo for them. [name, region, isSkiResort] */
 const PLACES = [["Riksgränsen","Lappland",1],["Björkliden","Lappland",1],["Kiruna","Lappland",0],["Dundret","Lappland",1],["Jokkmokk","Lappland",0],["Kåbdalis","Lappland",1],["Arjeplog","Lappland",0],["Hemavan","Västerbotten",1],["Tärnaby","Västerbotten",1],["Kittelfjäll","Västerbotten",1],["Luleå","Norrbotten",0],["Skellefteå","Västerbotten",0],["Borgafjäll","Västerbotten",1],["Umeå","Västerbotten",0],["Åre","Jämtland",1],["Storlien","Jämtland",1],["Bydalsfjällen","Jämtland",1],["Östersund","Jämtland",0],["Örnsköldsvik","Ångermanland",0],["Ramundberget","Härjedalen",1],["Funäsdalen","Härjedalen",1],["Tänndalen","Härjedalen",1],["Vemdalsskalet","Härjedalen",1],["Klövsjö","Jämtland",1],["Lofsdalen","Härjedalen",1],["Sundsvall","Medelpad",0],["Idre Fjäll","Dalarna",1],["Grövelsjön","Dalarna",1],["Järvsö","Hälsingland",1],["Stöten","Sälen",1],["Lindvallen","Sälen",1],["Kläppen","Sälen",1],["Orsa Grönklitt","Dalarna",1],["Mora","Dalarna",0],["Kungsberget","Gästrikland",1],["Branäs","Värmland",1],["Romme Alpin","Dalarna",1],["Säfsen","Dalarna",1],["Gävle","Gästrikland",0],["Karlstad","Värmland",0],["Norrtälje","Roslagen",0],["Stockholm","Stockholm",0],["Göteborg","Västkusten",0],["Isaberg","Småland",1],["Malmö","Skåne",0],["Hemma","Lilltjäravägen",0]];
@@ -1014,6 +1020,8 @@ function renderSheetBody(){
   const host = $("#sheetHost");
   if (!S.sheet){ host.innerHTML = ""; return; }
   if (S.sheet.kind === "el"){ host.innerHTML = elSheet(S.sheet.k); bindSheetDrag(); return; }
+  if (S.sheet.kind === "match"){ host.innerHTML = matchSheet(); bindSheetDrag(); return; }
+  if (S.sheet.kind === "lmatch"){ host.innerHTML = lmatchSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "bus"){ host.innerHTML = busSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "wx"){ const w = wxData(); if (!w || !w.daily){ S.sheet = null; host.innerHTML = ""; return; } host.innerHTML = wxSheet(w, S.sheet.k, S.sheet.i); bindSheetDrag(); return; }
   if (S.sheet.kind === "ski"){ const r = ((snowData()||{}).rows||[]).find(x => x.name === S.sheet.name); if (!r){ S.sheet = null; host.innerHTML = ""; return; } host.innerHTML = skiSheet(r); bindSheetDrag(); return; }
@@ -1824,14 +1832,17 @@ function hamEvents(){
   return out;
 }
 function teamBlock(c){ const t = c.team||{}; return '<div><span class="crest'+(isHam(c)||isSwe(c)?" me":"")+'">'+esc(t.abbreviation||(t.shortDisplayName||"").slice(0,3).toUpperCase())+'</span><b class="ellip" style="display:block">'+esc(land(t.shortDisplayName||t.displayName||""))+'</b></div>'; }
-function matchBlock(ev){
+const mAttr = (ev, lg) => 'data-act="match" data-id="'+esc(String(ev.id||""))+'" data-lg="'+esc(lg||lgOf(ev))+'"';
+const lgOf = ev => (ev && ev.league && ev.league.slug) || "all";
+function matchBlock(ev, lg){
   const c = compOf(ev); if (!c || !c.competitors) return "";
   const cs = c.competitors.slice().sort(a => a.homeAway === "home" ? -1 : 1), state = stOf(ev), t = Date.parse(ev.date||c.date), stt = c.status||ev.status||{};
   let mid;
   if (state === "in") mid = '<div><span class="live">LIVE</span><div class="score num" style="color:#ffd166;margin-top:6px">'+esc(scoreVal(cs[0]))+'–'+esc(scoreVal(cs[1]))+'</div><div class="small muted">'+esc(stt.displayClock||"")+'</div></div>';
   else if (state === "post") mid = '<div><div class="score num">'+esc(scoreVal(cs[0]))+'–'+esc(scoreVal(cs[1]))+'</div><div class="small muted">Slut · '+dShort.format(t)+'</div></div>';
   else { const days = Math.round((new Date(new Date(t).toDateString()) - new Date(new Date().toDateString()))/86400000); mid = '<div><div class="score num" style="font-size:30px">'+tFmt.format(t)+'</div><div class="small muted">'+(days===0?"Idag":days===1?"Imorgon":days>1&&days<7?"Om "+days+" dagar · "+dShort.format(t):dShort.format(t))+'</div></div>'; }
-  return '<div class="match">'+teamBlock(cs[0])+mid+teamBlock(cs[1])+'</div>'+(c.venue&&c.venue.fullName?'<div class="small muted" style="text-align:center;margin-top:10px">'+esc(c.venue.fullName)+'</div>':'');
+  const body = '<div class="match">'+teamBlock(cs[0])+mid+teamBlock(cs[1])+'</div>'+(c.venue&&c.venue.fullName?'<div class="small muted" style="text-align:center;margin-top:10px">'+esc(c.venue.fullName)+'</div>':'');
+  return ev.id ? '<button type="button" class="rowbtn" style="width:100%" '+mAttr(ev, lg)+' aria-label="Matchdetaljer">'+body+'<div class="mhint">'+(state==="pre"?"Tryck för mer om matchen":"Tryck för mål, statistik och laguppställningar")+' ›</div></button>' : body;
 }
 function standings(){
   const j = getVarJSON(VAR.hTable), ch = j && j.children && j.children[0], en = ch && ch.standings && ch.standings.entries; if (!en) return null;
@@ -1842,12 +1853,12 @@ function bajenCards(){
   const h = hamEvents(), rows = standings(), me = rows && rows.find(r => r.id === "2495");
   if (!h.team && !h.fixtures.length && !rows) return card({title:"Hammarby IF", ic:"ball", cls:"bajen"}, '<div class="muted">'+(S.noMcp?"Matchdata visas när appen är ansluten till Homey.":"Väntar på matchdata från ESPN via Homey.")+'</div>');
   const ev = h.live || h.next;
-  let hero = ev ? matchBlock(ev) : '<div class="muted" style="text-align:center;padding:8px 0">Ingen kommande match i schemat just nu.</div>';
+  let hero = ev ? matchBlock(ev, "swe.1") : '<div class="muted" style="text-align:center;padding:8px 0">Ingen kommande match i schemat just nu.</div>';
   if (me) hero += '<div class="tiles" style="margin-top:16px;grid-template-columns:repeat(4,1fr)">'+[["Plats",me.rank+":a"],["Poäng",me.p],["V–O–F",me.w+"–"+me.d+"–"+me.l],["Målskillnad",me.gd]].map(x => '<div class="tile" style="background:rgba(255,255,255,.12);padding:8px"><div class="k" style="color:#cdeedd">'+x[0]+'</div><div class="v num" style="font-size:18px">'+esc(x[1])+'</div></div>').join("")+'</div>';
   let out = card({title:"Hammarby IF · Allsvenskan", ic:"ball", cls:"bajen", right:h.live?'<span class="live">LIVE</span>':''}, hero);
-  if (h.last && h.last !== h.live) out += card({title:"Senaste matchen", ic:"ball", cls:"bajen"}, matchBlock(h.last));
+  if (h.last && h.last !== h.live) out += card({title:"Senaste matchen", ic:"ball", cls:"bajen"}, matchBlock(h.last, "swe.1"));
   const up = h.upcoming.slice(ev && !h.live ? 1 : 0, 6);
-  if (up.length) out += card({title:"Fler matcher framåt", ic:"cal"}, '<div class="list">'+up.map(e => { const c = compOf(e), opp = c.competitors.find(x => !isHam(x)), home = (c.competitors.find(isHam)||{}).homeAway === "home", t = Date.parse(e.date); return '<div class="li"><span class="xs muted" style="width:86px">'+dShort.format(t)+'</span><span class="grow ellip"><b>'+(home?"Hemma":"Borta")+'</b> mot '+esc(opp && (opp.team.shortDisplayName||opp.team.displayName))+'</span><b class="num">'+tFmt.format(t)+'</b></div>'; }).join("")+'</div>');
+  if (up.length) out += card({title:"Fler matcher framåt", ic:"cal"}, '<div class="list">'+up.map(e => { const c = compOf(e), opp = c.competitors.find(x => !isHam(x)), home = (c.competitors.find(isHam)||{}).homeAway === "home", t = Date.parse(e.date); return '<button type="button" class="li" '+mAttr(e, "swe.1")+'><span class="xs muted" style="width:86px">'+dShort.format(t)+'</span><span class="grow ellip"><b>'+(home?"Hemma":"Borta")+'</b> mot '+esc(opp && (opp.team.shortDisplayName||opp.team.displayName))+'</span><b class="num">'+tFmt.format(t)+'</b></button>'; }).join("")+'</div>');
   return out;
 }
 function tableCard(){
@@ -1859,13 +1870,13 @@ function tableCard(){
 function roundCard(){
   const h = hamEvents(); if (!h.round.length) return "";
   return card({title:"Omgången", ic:"cal"}, '<div class="list">'+h.round.slice().sort((a,b) => Date.parse(a.date)-Date.parse(b.date)).map(e => { const c = compOf(e); if (!c) return ""; const cs = c.competitors.slice().sort(a => a.homeAway==="home"?-1:1), s = stOf(e), ham = cs.some(isHam);
-    return '<div class="li" style="'+(ham?"font-weight:700":"")+'"><span class="grow ellip" style="text-align:right">'+esc(cs[0].team.shortDisplayName)+'</span><b class="num" style="min-width:52px;text-align:center">'+(s==="pre"?tFmt.format(Date.parse(e.date)):esc(scoreVal(cs[0]))+"–"+esc(scoreVal(cs[1])))+'</b><span class="grow ellip">'+esc(cs[1].team.shortDisplayName)+'</span></div>'; }).join("")+'</div>');
+    return '<button type="button" class="li" '+mAttr(e, "swe.1")+' style="'+(ham?"font-weight:700":"")+'"><span class="grow ellip" style="text-align:right">'+esc(cs[0].team.shortDisplayName)+'</span><b class="num" style="min-width:52px;text-align:center">'+(s==="in"?'<span style="color:#ffd166">':'')+(s==="pre"?tFmt.format(Date.parse(e.date)):esc(scoreVal(cs[0]))+"–"+esc(scoreVal(cs[1])))+(s==="in"?'</span>':'')+'</b><span class="grow ellip">'+esc(cs[1].team.shortDisplayName)+'</span></button>'; }).join("")+'</div>');
 }
 /* Swedish men's national team, whatever competition ESPN lists next */
 const isSwe = c => c && c.team && String(c.team.id) === "466";
 const LAND = {"Sweden":"Sverige","Poland":"Polen","Bosnia-Herzegovina":"Bosnien-Hercegovina","Bosnia and Herzegovina":"Bosnien-Hercegovina","Romania":"Rumänien","Denmark":"Danmark","Norway":"Norge","Finland":"Finland","Iceland":"Island","Germany":"Tyskland","England":"England","Scotland":"Skottland","Wales":"Wales","Ireland":"Irland","Republic of Ireland":"Irland","Northern Ireland":"Nordirland","France":"Frankrike","Spain":"Spanien","Italy":"Italien","Portugal":"Portugal","Netherlands":"Nederländerna","Belgium":"Belgien","Switzerland":"Schweiz","Austria":"Österrike","Slovenia":"Slovenien","Slovakia":"Slovakien","Czechia":"Tjeckien","Czech Republic":"Tjeckien","Croatia":"Kroatien","Serbia":"Serbien","Hungary":"Ungern","Greece":"Grekland","Turkey":"Turkiet","Türkiye":"Turkiet","Ukraine":"Ukraina","Estonia":"Estland","Latvia":"Lettland","Lithuania":"Litauen","Albania":"Albanien","Bulgaria":"Bulgarien","Azerbaijan":"Azerbajdzjan","Georgia":"Georgien","Israel":"Israel","Luxembourg":"Luxemburg","Montenegro":"Montenegro","North Macedonia":"Nordmakedonien","Faroe Islands":"Färöarna","Cyprus":"Cypern","Belarus":"Belarus","Kazakhstan":"Kazakstan","Armenia":"Armenien","Moldova":"Moldavien","United States":"USA","Brazil":"Brasilien","Argentina":"Argentina","Japan":"Japan","South Korea":"Sydkorea","Mexico":"Mexiko","Morocco":"Marocko","Algeria":"Algeriet"};
 const land = n => LAND[n] || n;
-function compName(n){ n = n || ""; if (/Nations League/i.test(n)) return "Nations League"; if (/World Cup Qual/i.test(n)) return "VM-kval"; if (/World Cup/i.test(n)) return "VM"; if (/Champ\w* Qual|Euro\w* Qual/i.test(n)) return "EM-kval"; if (/European Championship|\bEuro\b/i.test(n)) return "EM"; if (/Friendly/i.test(n)) return "Träningslandskamp"; return n.replace(/^(UEFA|FIFA)\s+/, ""); }
+function compName(n){ n = String(n || "").replace(/^Swedish\s+/i,""); if (/Nations League/i.test(n)) return "Nations League"; if (/World Cup Qual/i.test(n)) return "VM-kval"; if (/World Cup/i.test(n)) return "VM"; if (/Champ\w* Qual|Euro\w* Qual/i.test(n)) return "EM-kval"; if (/European Championship|\bEuro\b/i.test(n)) return "EM"; if (/Friendly/i.test(n)) return "Träningslandskamp"; return n.replace(/^(UEFA|FIFA)\s+/, ""); }
 function sweData(){
   const f = getVarJSON(VAR.sweFix), tm = getVarJSON(VAR.sweTeam), team = tm && tm.team;
   let evs = ((f && f.events) || []).slice(); if (!evs.length && team && team.nextEvent) evs = team.nextEvent.slice();
@@ -1894,7 +1905,7 @@ function sweFollow(){
 function sweCard(){
   const d = sweData(), tm = d.team;
   if (!tm && !d.evs.length) return card({title:"Sverige herr", ic:"ball", cls:"swe"}, '<div class="muted">'+(S.noMcp?"Landslaget visas när appen är ansluten till Homey.":"Väntar på landslagets matcher från ESPN via Homey.")+'</div>');
-  let b = d.ev ? matchBlock(d.ev) : '<div class="muted" style="text-align:center;padding:8px 0">Ingen landskamp i schemat just nu.</div>';
+  let b = d.ev ? matchBlock(d.ev, lgOf(d.ev)) : '<div class="muted" style="text-align:center;padding:8px 0">Ingen landskamp i schemat just nu.</div>';
   const rec = tm && tm.record && tm.record.items && tm.record.items[0], g = n => { const s = rec && (rec.stats||[]).find(x => x.name === n); return s ? s.value : null; };
   if (rec){
     const tiles = [["Plats", g("rank") != null ? f0(g("rank"))+":a" : "–"], ["Poäng", g("points") != null ? f0(g("points")) : "–"], ["V–O–F", String(rec.summary||"–").replace(/-/g,"–")], ["Mål", g("pointsFor") != null ? f0(g("pointsFor"))+"–"+f0(g("pointsAgainst")) : "–"]];
@@ -1905,7 +1916,7 @@ function sweCard(){
   const tb = sweTable(d.comp);
   if (tb) b += '<div class="lbl" style="color:#d6e8f7">'+esc(tb.name||"Tabell")+'</div><div class="tw"><table><thead><tr><th>#</th><th>Lag</th><th>S</th><th>V</th><th>O</th><th>F</th><th>+/–</th><th>P</th></tr></thead><tbody>'+tb.rows.map((r,i) => '<tr'+(r.id==="466"?' class="me" style="--hl:#fecc02"':'')+'><td>'+(r.rank||i+1)+'</td><td>'+esc(r.name)+'</td><td>'+esc(r.gp)+'</td><td>'+esc(r.w)+'</td><td>'+esc(r.d)+'</td><td>'+esc(r.l)+'</td><td>'+esc(r.gd)+'</td><td><b>'+esc(r.p)+'</b></td></tr>').join("")+'</tbody></table></div>';
   const more = d.evs.filter(e => e !== d.ev && stOf(e) !== "post").slice(0,5);
-  if (more.length) b += '<div class="lbl" style="color:#d6e8f7">Fler landskamper</div><div class="list">'+more.map(e => { const c = compOf(e) || {competitors:[]}, opp = c.competitors.find(x => !isSwe(x)), home = (c.competitors.find(isSwe)||{}).homeAway === "home", t = Date.parse(e.date); return '<div class="li" style="border-color:rgba(255,255,255,.15)"><span class="xs muted" style="width:86px">'+dShort.format(t)+'</span><span class="grow ellip"><b>'+(home?"Hemma":"Borta")+'</b> mot '+esc(opp ? land(opp.team.shortDisplayName||opp.team.displayName) : "?")+'<div class="xs muted">'+esc(d.compOfEv(e))+'</div></span><b class="num">'+tFmt.format(t)+'</b></div>'; }).join("")+'</div>';
+  if (more.length) b += '<div class="lbl" style="color:#d6e8f7">Fler landskamper</div><div class="list">'+more.map(e => { const c = compOf(e) || {competitors:[]}, opp = c.competitors.find(x => !isSwe(x)), home = (c.competitors.find(isSwe)||{}).homeAway === "home", t = Date.parse(e.date); return '<button type="button" class="li" '+mAttr(e)+' style="border-color:rgba(255,255,255,.15)"><span class="xs muted" style="width:86px">'+dShort.format(t)+'</span><span class="grow ellip"><b>'+(home?"Hemma":"Borta")+'</b> mot '+esc(opp ? land(opp.team.shortDisplayName||opp.team.displayName) : "?")+'<div class="xs muted">'+esc(d.compOfEv(e))+'</div></span><b class="num">'+tFmt.format(t)+'</b></button>'; }).join("")+'</div>';
   b += '<div class="row" style="margin-top:14px"><span class="grow small muted">Led-listerna, överskåpet och discgolfhyllan blinkar gult och blått i 30 sekunder när Sverige gör mål.</span><button type="button" class="btn" data-act="flow" data-type="advanced" data-id="500683b2-c572-4de0-b3cf-716be7b8e6b4" data-done="Lamporna blinkar i 30 sekunder">Testa</button></div>';
   return card({title:"Sverige herr"+(d.comp?" · "+d.comp:""), ic:"ball", cls:"swe", right:d.ev && stOf(d.ev) === "in" ? '<span class="live">LIVE</span>' : ''}, b);
 }
@@ -1927,30 +1938,198 @@ function parseLaget(html){
     if (/match/i.test(label)) out.next = {opp:txt(nt), when:txt(box && box.querySelector("span.pageHeaderUpcomingEvents__time")), place:txt(box && box.querySelector(".pageHeaderUpcomingEvents__place"))}; }
   lagetCache[k] = {head:html.slice(0,200), data:out}; return out;
 }
-function localCard(t){
-  const d = parseLaget((S.vars[t.v]||{}).value), link = '<a class="btn" style="margin-top:12px;width:100%" href="'+t.url+'" target="_blank" rel="noopener">Lagets sida på laget.se ↗</a>';
-  if (!d) return card({title:t.title, ic:"ball", c:t.c}, '<div class="muted">'+(S.noMcp?"Visas när appen är ansluten till Homey.":"Hämtas från laget.se av Homey var 30:e minut.")+'</div>'+link);
-  const meRow = d.rows.find(r => t.me.test(r[1]||""));
-  let b = '<div class="small muted" style="margin:-6px 0 10px">'+esc(t.sport)+'</div>';
-  b += d.next ? '<div class="tile" style="margin-bottom:8px"><div class="k">Nästa match</div><div style="font-weight:700">'+esc(d.next.opp)+'</div><div class="s">'+esc(d.next.when)+(d.next.place?" · "+esc(d.next.place):"")+'</div></div>' : '<div class="small muted" style="margin-bottom:8px">Ingen kommande seriematch är inlagd. Säsongen kan vara slut.</div>';
-  if (d.last && d.last.res){
-    const pr = d.last.res.replace(/\s/g,"").split(/[-–]/).map(Number), mh = t.me.test(d.last.home), my = mh?pr[0]:pr[1], th = mh?pr[1]:pr[0];
-    const o = isNaN(my)||isNaN(th) ? "" : my>th ? '<span class="pill ok">Vinst</span>' : my<th ? '<span class="pill bad">Förlust</span>' : '<span class="pill warn">Oavgjort</span>';
-    b += '<div class="tile" style="margin-bottom:12px"><div class="row"><div class="k grow">Senaste matchen · '+esc(d.last.info)+'</div>'+o+'</div><div class="row" style="margin-top:4px"><span class="grow ellip" style="text-align:right;font-weight:'+(mh?700:500)+'">'+esc(d.last.home)+'</span><b class="mid num">'+esc(d.last.res.replace(/\s*-\s*/,"–"))+'</b><span class="grow ellip" style="font-weight:'+(mh?500:700)+'">'+esc(d.last.away)+'</span></div></div>';
+/* laget.se: the full game list of the series, fetched on demand by "Dashboard: Sport fördjupning" */
+const MONI = {jan:0,feb:1,mar:2,apr:3,maj:4,jun:5,jul:6,aug:7,sep:8,okt:9,nov:10,dec:11};
+function zMs(y, mo, d, h, mi){ const g = Date.UTC(y, mo, d, h, mi), p = {}; new Intl.DateTimeFormat("en-GB",{timeZone:TZ,hourCycle:"h23",year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"numeric"}).formatToParts(new Date(g)).forEach(x => p[x.type] = +x.value); return g - (Date.UTC(p.year, p.month-1, p.day, p.hour, p.minute) - g); }
+function svDate(str, ref){
+  const m = String(str||"").toLowerCase().match(/(\d{1,2})\s+([a-zåäö]{3})\w*\.?(?:\s+(\d{4}))?(?:,?\s*(?:kl\.?\s*)?(\d{1,2})[:.](\d{2}))?/); if (!m || MONI[m[2]] == null) return null;
+  let y = m[3] ? +m[3] : new Date().getFullYear(), t = zMs(y, MONI[m[2]], +m[1], m[4]!=null?+m[4]:12, m[5]!=null?+m[5]:0);
+  if (!m[3] && ref && Math.abs(t - ref) > 182*86400000){ y += t < ref ? 1 : -1; t = zMs(y, MONI[m[2]], +m[1], m[4]!=null?+m[4]:12, m[5]!=null?+m[5]:0); }
+  return {t, hasTime: m[4]!=null};
+}
+const gamesCache = {};
+function lagetGames(t){
+  const raw = (S.vars[t.g]||{}).value;
+  if (raw && raw.length > 500 && typeof DOMParser !== "undefined" && !(gamesCache[t.g] && gamesCache[t.g].len === raw.length)){
+    const doc = new DOMParser().parseFromString(raw, "text/html"), txt = el => el ? el.textContent.replace(/\s+/g," ").trim() : "";
+    const games = Array.from(doc.querySelectorAll("tr.table__row")).map(tr => {
+      const td = tr.querySelectorAll("td"), a = tr.querySelector("a"), names = txt(a).split(/\s+-\s+/), dt = svDate(txt(td[0])), r = txt(td[2]).replace(/\s/g,"").match(/^(\d+)-(\d+)$/), own = tr.querySelector(".own-team");
+      return {t: dt ? dt.t : null, when: txt(td[0]), home: names[0]||"", away: names.slice(1).join(" - "), res: r ? [+r[1], +r[2]] : null, href: (tr.getAttribute("href")||(a&&a.getAttribute("href"))||"").trim(), mine: !!own, ownName: own ? txt(own) : ""};
+    }).filter(g => g.t && g.home);
+    gamesCache[t.g] = {len: raw.length, games, at: Date.now()};
   }
-  if (d.rows.length){
+  return gamesCache[t.g] ? gamesCache[t.g].games : null;
+}
+const isMeG = (g, side) => g.mine && g.ownName === (side === "h" ? g.home : g.away);
+const nrm = n => String(n||"").toLowerCase().replace(/[^a-zåäö0-9 ]/g," ").replace(/\s+/g," ").trim();
+const sameTeam = (a, b) => { a = nrm(a); b = nrm(b); if (!a || !b) return false; if (a === b || a.startsWith(b) || b.startsWith(a)) return true; const wa = a.split(" "), wb = b.split(" "); return wa.slice(0,2).join(" ") === wb.slice(0,2).join(" ") && wa.length > 1; };
+/* the games of one team in the series, newest result first or soonest game first */
+function myGames(t){ const g = lagetGames(t); return g ? g.filter(x => x.mine).sort((a,b) => a.t - b.t) : null; }
+function gOut(g, side){ if (!g.res) return null; const me = side || (g.ownName === g.home ? "h" : "a"), my = me === "h" ? g.res[0] : g.res[1], th = me === "h" ? g.res[1] : g.res[0]; return my > th ? "W" : my < th ? "L" : "D"; }
+function formOf(games, name, before){ return games.filter(g => g.res && g.t < before && (sameTeam(g.home, name) || sameTeam(g.away, name))).sort((a,b) => b.t - a.t).slice(0,5).reverse().map(g => gOut(g, sameTeam(g.home, name) ? "h" : "a")); }
+const formHtml = f => f.length ? '<span class="form">'+f.map(x => '<i class="'+x+'">'+({W:"V",D:"O",L:"F"})[x]+'</i>').join("")+'</span>' : '<span class="xs muted">–</span>';
+const outPill = o => o === "W" ? '<span class="pill ok">Vinst</span>' : o === "L" ? '<span class="pill bad">Förlust</span>' : o === "D" ? '<span class="pill warn">Oavgjort</span>' : "";
+function whenTxt(t){ const days = Math.round((new Date(new Date(t).toLocaleDateString("en-US",{timeZone:TZ})) - new Date(new Date().toLocaleDateString("en-US",{timeZone:TZ})))/86400000); return (days===0?"Idag":days===1?"Imorgon":days===-1?"Igår":dShort.format(t))+" "+tFmt.format(t); }
+function gRow(t, g){
+  const k = g.href || (g.home+"|"+g.away+"|"+g.t), up = !g.res, o = gOut(g);
+  return '<button type="button" class="li" data-act="lmatch" data-v="'+esc(t.v)+'" data-k="'+esc(k)+'"><span class="xs muted" style="width:86px">'+whenTxt(g.t)+'</span><span class="grow ellip">'+(g.mine && g.ownName ? '<b>'+(g.ownName===g.home?"Hemma":"Borta")+'</b> mot '+esc(g.ownName===g.home?g.away:g.home) : esc(g.home)+' – '+esc(g.away))+'</span>'+(up ? '' : '<b class="num">'+g.res[0]+'–'+g.res[1]+'</b>'+(o?'<span class="form"><i class="'+o+'">'+({W:"V",D:"O",L:"F"})[o]+'</i></span>':''))+'</button>';
+}
+function localCard(t){
+  const d = parseLaget((S.vars[t.v]||{}).value), mg = myGames(t), link = '<a class="btn" style="margin-top:12px;width:100%" href="'+t.url+'" target="_blank" rel="noopener">Lagets sida på laget.se ↗</a>';
+  if (!d && !mg) return card({title:t.title, ic:"ball", c:t.c}, '<div class="muted">'+(S.noMcp?"Visas när appen är ansluten till Homey.":"Hämtas från laget.se av Homey var 30:e minut.")+'</div>'+link);
+  const rows = (d && d.rows) || [], meRow = rows.find(r => t.me.test(r[1]||""));
+  let b = '<div class="small muted" style="margin:-6px 0 10px">'+esc(t.sport)+'</div>';
+  const now = Date.now(), nx = mg && mg.find(g => !g.res && g.t > now - 3*3600000), ls = mg && mg.filter(g => g.res).pop();
+  if (nx || (d && d.next)){
+    const place = d && d.next && d.next.place && (!nx || sameTeam(d.next.opp, nx.ownName === nx.home ? nx.away : nx.home)) ? d.next.place : "";
+    const opp = nx ? (nx.ownName === nx.home ? nx.away : nx.home) : d.next.opp, home = nx ? nx.ownName === nx.home : null;
+    b += '<button type="button" class="rowbtn tile" style="width:100%;margin-bottom:8px" data-act="lmatch" data-v="'+esc(t.v)+'" data-k="'+esc(nx ? (nx.href||"") : "next")+'"><div class="row"><div class="k grow">Nästa match</div><span class="xs muted">›</span></div><div style="font-weight:700">'+(home==null?"":home?"Hemma mot ":"Borta mot ")+esc(opp)+'</div><div class="s">'+esc(nx ? whenTxt(nx.t) : d.next.when)+(place?" · "+esc(place):"")+'</div></button>';
+  } else b += '<div class="small muted" style="margin-bottom:8px">Ingen kommande seriematch är inlagd. Säsongen kan vara slut.</div>';
+  const last = ls ? {home:ls.home, away:ls.away, res:ls.res[0]+" - "+ls.res[1], info:dShort.format(ls.t), k:ls.href||""} : d && d.last && d.last.res ? Object.assign({k:"last"}, d.last) : null;
+  if (last){
+    const pr = last.res.replace(/\s/g,"").split(/[-–]/).map(Number), mh = t.me.test(last.home), my = mh?pr[0]:pr[1], th = mh?pr[1]:pr[0];
+    const o = isNaN(my)||isNaN(th) ? "" : outPill(my>th?"W":my<th?"L":"D");
+    b += '<button type="button" class="rowbtn tile" style="width:100%;margin-bottom:12px" data-act="lmatch" data-v="'+esc(t.v)+'" data-k="'+esc(last.k)+'"><div class="row"><div class="k grow">Senaste matchen · '+esc(last.info)+'</div>'+o+'</div><div class="row" style="margin-top:4px"><span class="grow ellip" style="text-align:right;font-weight:'+(mh?700:500)+'">'+esc(last.home)+'</span><b class="mid num">'+esc(last.res.replace(/\s*-\s*/,"–"))+'</b><span class="grow ellip" style="font-weight:'+(mh?500:700)+'">'+esc(last.away)+'</span></div></button>';
+  }
+  if (mg && mg.length){
+    const played = mg.filter(g => g.res), f = played.slice(-5).map(g => gOut(g));
+    if (f.length) b += '<div class="row" style="margin-bottom:8px"><span class="grow xs muted">Form, senaste '+f.length+'</span>'+formHtml(f)+'</div>';
+    const open = S.lgOpen === t.v, list = open ? mg : mg.filter(g => g !== nx && g !== ls).filter(g => g.res ? now - g.t < 21*86400000 : g.t - now < 30*86400000).slice(0, 4);
+    if (list.length) b += '<div class="list" style="margin-bottom:6px">'+list.map(g => gRow(t, g)).join("")+'</div>';
+    b += '<button type="button" class="more" style="margin-bottom:8px" data-act="lgall" data-v="'+esc(t.v)+'">'+(open?"Visa färre matcher":"Visa alla "+mg.length+" matcher")+'</button>';
+  }
+  if (rows.length){
     const hd = d.head, want = ["M","S","V","O","F","+/-","±","P"], cols = []; hd.forEach((x,i) => { if (i > 1 && want.includes(x)) cols.push(i); });
-    if (!cols.length) for (let i = 2; i < d.rows[0].length; i++) cols.push(i);
+    if (!cols.length) for (let i = 2; i < rows[0].length; i++) cols.push(i);
     const pI = cols[cols.length-1];
-    b += '<div class="tw"><table><thead><tr><th>#</th><th>Lag</th>'+cols.map(i => '<th>'+esc(hd[i]||"")+'</th>').join("")+'</tr></thead><tbody>'+d.rows.map(r => '<tr'+(t.me.test(r[1]||"")?' class="me" style="--hl:'+t.c+'"':'')+'><td>'+esc(r[0])+'</td><td>'+esc(r[1])+'</td>'+cols.map(i => '<td>'+(i===pI?'<b>'+esc(r[i])+'</b>':esc(r[i]))+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>';
+    b += '<div class="tw"><table><thead><tr><th>#</th><th>Lag</th>'+cols.map(i => '<th>'+esc(hd[i]||"")+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r => '<tr'+(t.me.test(r[1]||"")?' class="me" style="--hl:'+t.c+'"':'')+'><td>'+esc(r[0])+'</td><td>'+esc(r[1])+'</td>'+cols.map(i => '<td>'+(i===pI?'<b>'+esc(r[i])+'</b>':esc(r[i]))+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>';
   }
   return card({title:t.title, ic:"ball", c:t.c, right: meRow ? '<span class="pill" style="color:'+t.c+'">'+esc(meRow[0])+':a plats</span>' : ''}, b+link);
 }
+/* pop-up for a laget.se match */
+function lmatchSheet(){
+  const t = LOCAL.find(x => x.v === S.sheet.v); if (!t) return "";
+  const d = parseLaget((S.vars[t.v]||{}).value) || {rows:[], head:[]}, games = lagetGames(t) || [], k = S.sheet.k;
+  let g = games.find(x => (x.href && x.href === k) || (x.home+"|"+x.away+"|"+x.t) === k);
+  if (!g && k === "next" && d.next){ const dt = svDate(d.next.when, Date.now()); g = {home:"", away:"", opp:d.next.opp, t: dt ? dt.t : null, when:d.next.when, res:null, href:"", mine:true, fromPage:true}; }
+  if (!g && k === "last" && d.last){ const pr = d.last.res.replace(/\s/g,"").match(/^(\d+)[-–](\d+)$/); g = {home:d.last.home, away:d.last.away, t:null, when:d.last.info, res: pr ? [+pr[1], +pr[2]] : null, href:"", mine:true, fromPage:true}; g.ownName = t.me.test(g.home) ? g.home : g.away; }
+  if (!g) return sheetFrame(t.title, t.sport, "", '<div class="muted" style="padding:16px 0">Matchen finns inte i listan längre. Hämtar seriens matcher från laget.se …</div>'+skel(2));
+  const home = g.home || (g.opp ? "?" : ""), away = g.away || g.opp || "", meH = g.ownName ? g.ownName === g.home : t.me.test(home), o = g.res ? gOut(g, meH ? "h" : "a") : null;
+  const crest = (n, me) => '<div><span class="crest'+(me?" me":"")+'" style="'+(me?"background:"+t.c+";border-color:"+t.c:"")+'">'+esc(nrm(n).split(" ").filter(w => !/^(if|ik|ibk|ibf|fc|sk|bk|fk|ff|gif|goif)$/.test(w)).slice(0,1).join("").slice(0,3).toUpperCase()||"?")+'</span><b style="display:block;font-size:14px">'+esc(n)+'</b></div>';
+  const mid = g.res ? '<div><div class="score num">'+g.res[0]+'–'+g.res[1]+'</div><div class="small muted">Slut</div></div>' : '<div><div class="score num" style="font-size:30px">'+(g.t?tFmt.format(g.t):"–")+'</div><div class="small muted">'+(g.t?whenTxt(g.t).replace(/ \d\d:\d\d$/,""):esc(g.when||""))+'</div></div>';
+  let b = g.fromPage && g.opp ? '<div class="match" style="margin:14px 0">'+crest(t.title, true)+mid+crest(g.opp, false)+'</div>' : '<div class="match" style="margin:14px 0">'+crest(home, meH)+mid+crest(away, !meH)+'</div>';
+  if (o) b += '<div style="text-align:center;margin-bottom:10px">'+outPill(o)+'</div>';
+  const place = d.next && !g.res && (g.fromPage || sameTeam(d.next.opp, meH ? away : home)) ? d.next.place : "";
+  b += '<div class="tiles" style="grid-template-columns:repeat(2,1fr);gap:10px;margin:6px 0 4px">'+kv("Datum", g.t ? esc(dShort.format(g.t)) : esc(g.when||"–"))+kv("Avspark", g.t ? tFmt.format(g.t) : "–")+(place?kv("Plats", esc(place)):"")+kv("Serie", esc(t.sport.replace(/^[^·]+·\s*/,"")))+'</div>';
+  const rowOf = n => d.rows.find(r => sameTeam(r[1], n)), pts = r => r ? r[r.length-1] : "–";
+  const names = g.fromPage && g.opp ? [t.title, g.opp] : [home, away], rs = names.map((n, i) => (i === (g.fromPage&&g.opp?0:meH?0:1)) ? d.rows.find(r => t.me.test(r[1]||"")) : rowOf(n));
+  if (d.rows.length && (rs[0] || rs[1])) b += '<div class="lbl">Tabelläge</div><div class="list">'+names.map((n,i) => '<div class="li"><b class="num" style="width:34px">'+(rs[i]?esc(rs[i][0])+'.':'–')+'</b><span class="grow ellip">'+esc(n)+'</span><span class="xs muted num">'+(rs[i]?esc(pts(rs[i]))+' p':'')+'</span></div>').join("")+'</div>';
+  if (games.length){
+    const before = g.t || Date.now();
+    b += '<div class="lbl">Form inför matchen</div><div class="list">'+names.map(n => '<div class="li"><span class="grow ellip">'+esc(n)+'</span>'+formHtml(formOf(games, n, before))+'</div>').join("")+'</div>';
+    const meets = games.filter(x => x !== g && ((sameTeam(x.home, names[0]) && sameTeam(x.away, names[1])) || (sameTeam(x.home, names[1]) && sameTeam(x.away, names[0])))).sort((a,b) => a.t - b.t);
+    if (meets.length) b += '<div class="lbl">Andra möten i serien</div><div class="list">'+meets.map(x => gRow(t, x)).join("")+'</div>';
+  } else if (S.mcp) b += '<div class="xs muted" style="margin-top:12px">Hämtar seriens alla matcher från laget.se för form och inbördes möten …</div>';
+  b += '<a class="btn" style="margin-top:14px;width:100%" href="'+(g.href ? "https://www.laget.se"+esc(g.href) : t.url)+'" target="_blank" rel="noopener">'+(g.href?"Matchen på laget.se":"Lagets sida på laget.se")+' ↗</a>';
+  return sheetFrame(g.fromPage && g.opp ? t.title+" – "+g.opp : home+" – "+away, t.title+" · "+t.sport.split(" · ")[0], g.res ? '<span class="pill">Slut</span>' : g.t && Math.abs(g.t - Date.now()) < 2*3600000 ? '<span class="live">NU</span>' : '', b);
+}
+/* pop-up for an ESPN match (Hammarby, Allsvenskan, landslaget) */
+function espnFind(id){
+  const pools = [VAR.hFix, VAR.hRound, VAR.sweFix].map(v => (getVarJSON(v)||{}).events || []);
+  [VAR.hTeam, VAR.sweTeam].forEach(v => { const j = getVarJSON(v); if (j && j.team && j.team.nextEvent) pools.push(j.team.nextEvent); });
+  for (const p of pools){ const e = p.find(x => x && String(x.id) === String(id)); if (e) return e; }
+  return null;
+}
+async function matchFetch(id, lg){
+  if (!S.mcp){ toast("Öppna appen i Claude med Homey kopplad."); return; }
+  S.mReq = id; S.mReqAt = Date.now(); if (S.sheet) renderSheet();
+  try {
+    await setVar(VAR.mReq, JSON.stringify({league: lg || "all", id: String(id)}));
+    await S.mcp.callTool(HOMEY, "start_flow", {flowId:FLOW.match, flowType:"advanced"});
+    [2500, 6000, 12000, 20000].forEach(ms => invalidate("list_variables", ms));
+    setTimeout(() => { if (S.mReq === id){ S.mReq = null; if (S.sheet) renderSheet(); } }, 30000);
+  } catch(e){ S.mReq = null; toast(errText(e)); renderSheet(); }
+}
+const EVI = {goal:"⚽", "own-goal":"⚽", "penalty---scored":"⚽", "yellow-card":'<i style="display:inline-block;width:10px;height:14px;border-radius:2px;background:#ffd23f;vertical-align:-2px"></i>', "red-card":'<i style="display:inline-block;width:10px;height:14px;border-radius:2px;background:#ff4d5e;vertical-align:-2px"></i>', substitution:"⇄"};
+const EVT = {goal:"Mål", "own-goal":"Självmål", "penalty---scored":"Straffmål", "yellow-card":"Gult kort", "red-card":"Rött kort", substitution:"Byte"};
+const STATN = [["possessionPct","Bollinnehav","%"],["totalShots","Skott"],["shotsOnTarget","Skott på mål"],["wonCorners","Hörnor"],["foulsCommitted","Frisparkar mot sig"],["yellowCards","Gula kort"],["redCards","Röda kort"],["offsides","Offside"],["saves","Räddningar"],["totalPasses","Passningar"]];
+function matchSheet(){
+  const id = String(S.sheet.id), ev = espnFind(id), dj = getVarJSON(VAR.mDet), det = dj && String(dj.id) === id ? dj : null;
+  if (det && S.mReq === id && Date.parse(det.at) >= (S.mReqAt||0) - 5000) S.mReq = null;
+  const c = ev && compOf(ev), evs = ev ? stOf(ev) : null, state = (det && det.state) || evs;
+  if (S.mcp && !S.mReq && (!det || (state === "in" && Date.now() - Date.parse(det.at) > 60000) || (evs === "post" && det.state !== "post"))) setTimeout(() => { if (S.sheet && S.sheet.kind === "match" && String(S.sheet.id) === id && !S.mReq) matchFetch(id, S.sheet.lg); }, 0);
+  const T = det && det.teams.length === 2 ? det.teams.slice().sort(a => a.ha === "home" ? -1 : 1).map(x => ({id:x.id, name:land(x.name||""), ab:x.short||"", score:x.score}))
+    : c && c.competitors ? c.competitors.slice().sort(a => a.homeAway === "home" ? -1 : 1).map(x => ({id:String(x.team.id), name:land(x.team.shortDisplayName||x.team.displayName||""), ab:x.team.abbreviation||"", score:scoreVal(x)})) : null;
+  const when = Date.parse((det && det.date) || (ev && ev.date) || "");
+  if (!T) return sheetFrame("Matchdetaljer", "", "", S.mReq ? '<div class="muted" style="padding:12px 0">Hämtar matchen via Homey …</div>'+skel(3) : '<div class="muted" style="padding:16px 0">Matchen kunde inte hittas.</div>');
+  const mine = x => x.id === "2495" || x.id === "466", stt = (c && (c.status||ev.status)) || {};
+  const clock = (det && det.clock) || stt.displayClock || "";
+  const mid = state === "in" ? '<div><span class="live">LIVE</span><div class="score num" style="color:#ffd166;margin-top:6px">'+esc(T[0].score)+'–'+esc(T[1].score)+'</div><div class="small muted">'+esc(clock)+'</div></div>'
+    : state === "post" ? '<div><div class="score num">'+esc(T[0].score)+'–'+esc(T[1].score)+'</div><div class="small muted">Slut</div></div>'
+    : '<div><div class="score num" style="font-size:30px">'+(isNaN(when)?"–":tFmt.format(when))+'</div><div class="small muted">'+(isNaN(when)?"":whenTxt(when).replace(/ \d\d:\d\d$/,""))+'</div></div>';
+  let b = '<div class="match" style="margin:14px 0">'+T.map((x,i) => (i===1?mid:"")+'<div><span class="crest'+(mine(x)?" me":"")+'">'+esc(x.ab || x.name.slice(0,3).toUpperCase())+'</span><b style="display:block;font-size:14px">'+esc(x.name)+'</b></div>').join("")+'</div>';
+  const venue = (det && det.venue) || (c && c.venue && c.venue.fullName) || "";
+  b += '<div class="tiles" style="grid-template-columns:repeat(2,1fr);gap:10px;margin:6px 0 4px">'+kv("Datum", isNaN(when)?"–":esc(dShort.format(when)))+kv("Avspark", isNaN(when)?"–":tFmt.format(when))+kv("Arena", esc(venue||"–")+(det&&det.city&&det.city!==venue?'<div class="xs muted">'+esc(det.city)+'</div>':''))+(det&&det.att?kv("Publik", f0(det.att)):det&&det.refs&&det.refs.length?kv("Domare", esc(det.refs[0])):kv("Turnering", esc(compName(det?det.comp:"")||"–")))+'</div>';
+  if (S.sheet.lg === "swe.1"){ const rows = standings(); if (rows){ const rs = T.map(x => rows.find(r => r.id === x.id)); if (rs[0] || rs[1]) b += '<div class="lbl">Tabelläge, Allsvenskan</div><div class="list">'+T.map((x,i) => '<div class="li"><b class="num" style="width:34px">'+(rs[i]?rs[i].rank+'.':'–')+'</b><span class="grow ellip">'+esc(x.name)+'</span><span class="xs muted num">'+(rs[i]?esc(rs[i].w+"–"+rs[i].d+"–"+rs[i].l)+' · <b>'+esc(rs[i].p)+' p</b>':'')+'</span></div>').join("")+'</div>'; } }
+  if (!det){
+    b += S.mReq ? '<div class="lbl">Matchdetaljer</div><div class="muted small">Hämtar mål, statistik och laguppställningar från ESPN via Homey …</div>'+skel(3) : S.noMcp || !S.mcp ? '<div class="muted small" style="margin-top:14px">Mål, statistik och laguppställningar hämtas när appen är ansluten till Homey.</div>' : '';
+  } else if (det.error){
+    b += '<div class="muted small" style="margin-top:14px">'+esc(det.error)+'.</div>';
+  } else {
+    const hid = T[0].id;
+    if (det.events && det.events.length){
+      const key = e => Object.keys(EVT).find(k => k === e.type) || (/own/i.test(e.type)?"own-goal":/goal|penalty/i.test(e.type)?"goal":/red/i.test(e.type)?"red-card":/yellow/i.test(e.type)?"yellow-card":/sub/i.test(e.type)?"substitution":"");
+      const evRow = e => { const k = key(e); if (!k) return ""; const nm = k === "substitution" ? (e.who||"").split(", ").map((n,i) => i ? '<span class="muted">ut: '+esc(n)+'</span>' : '<b>'+esc(n)+'</b>').join("<br>") : (k.indexOf("goal")>=0 || k.indexOf("penalty")>=0 ? '<b>'+esc(e.who||"")+'</b>' : esc(e.who||"")) + (k==="own-goal"||k==="penalty---scored" ? ' <span class="xs muted">'+EVT[k].toLowerCase()+'</span>' : ''); const cell = EVI[k]+' '+nm, home = e.team === hid;
+        return '<div class="tl"><div class="h">'+(home?cell:"")+'</div><div class="m">'+esc(e.t)+'</div><div>'+(home?"":cell)+'</div></div>'; };
+      const goals = det.events.filter(e => /goal|penalty/i.test(e.type));
+      b += '<div class="lbl">Händelser</div><div class="seg" style="margin-bottom:6px">'+[["all","Allt"],["goals","Mål"]].map(x => '<button type="button" data-act="mevf" data-v="'+x[0]+'" aria-pressed="'+((S.mevf||"all")===x[0])+'">'+x[1]+'</button>').join("")+'</div>'+
+        (S.mevf === "goals" && !goals.length ? '<div class="muted small" style="padding:8px 0">Inga mål.</div>' : (S.mevf === "goals" ? goals : det.events).map(evRow).join(""));
+    } else if (state !== "pre") b += '<div class="lbl">Händelser</div><div class="muted small">ESPN har inga händelser för matchen'+(state==="in"?" än":"")+'.</div>';
+    const st = det.stats || [], sh = st.find(x => x.id === hid), sa = st.find(x => x.id !== hid);
+    if (sh && sa && Object.keys(sh.s).length){
+      b += '<div class="lbl">Statistik</div>'+STATN.filter(x => sh.s[x[0]] != null && sa.s[x[0]] != null).map(x => { const a = parseFloat(sh.s[x[0]])||0, z = parseFloat(sa.s[x[0]])||0, tot = a + z || 1, u = x[2]||"";
+        return '<div class="stb"><div class="row"><b class="num">'+esc(x[0]==="possessionPct"?f0(a):sh.s[x[0]])+u+'</b><span class="grow xs muted" style="text-align:center">'+x[1]+'</span><b class="num">'+esc(x[0]==="possessionPct"?f0(z):sa.s[x[0]])+u+'</b></div><div class="bars"><i class="'+(a>=z?"a":"")+'" style="width:'+(a/tot*100)+'%"></i><i class="'+(z>=a?"a":"")+'" style="width:'+(z/tot*100)+'%;margin-left:auto"></i></div></div>'; }).join("");
+    }
+    const lu = det.lineups || [];
+    if (lu.some(l => l.xi && l.xi.length)){
+      const lh = lu.find(l => l.id === hid) || lu[0], la = lu.find(l => l !== lh) || {xi:[], subs:[]};
+      const col = (l, x) => '<div style="min-width:0"><div class="xs muted" style="margin-bottom:4px"><b>'+esc(x.name)+'</b>'+(l.form?' · '+esc(l.form):'')+'</div>'+(l.xi||[]).map(p => '<div class="small ellip" style="padding:2px 0"><span class="num muted" style="display:inline-block;width:22px">'+esc(p.no||"")+'</span>'+esc(p.n)+'</div>').join("")+(l.subs && l.subs.length ? '<div class="xs muted" style="margin-top:6px">Avbytare: '+esc(l.subs.join(", "))+'</div>' : '')+'</div>';
+      b += '<div class="lbl">Laguppställningar</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">'+col(lh, T[0])+col(la, T[1])+'</div>';
+    } else if (state === "pre") b += '<div class="muted small" style="margin-top:14px">Laguppställningar och statistik dyker upp här när ESPN publicerar dem, oftast en timme före avspark.</div>';
+    if (det.refs && det.refs.length) b += '<div class="xs muted" style="margin-top:12px">Domare: '+esc(det.refs.join(", "))+'</div>';
+    b += '<div class="xs muted" style="margin-top:6px">Från ESPN, hämtat '+tFmt.format(Date.parse(det.at))+'.</div>';
+  }
+  b += '<div class="btnrow" style="margin-top:14px"><button type="button" class="btn'+(S.mReq?" busy":"")+'" data-act="mfetch">'+ic("refresh",14)+'Uppdatera</button><a class="btn" href="https://www.espn.com/soccer/match/_/gameId/'+esc(id)+'" target="_blank" rel="noopener">ESPN ↗</a></div>';
+  const comp = compName((det && det.comp) || (ev && ev.league && ev.league.name) || (S.sheet.lg === "swe.1" ? "Allsvenskan" : ""));
+  return sheetFrame(T[0].name+" – "+T[1].name, comp.replace(/^Swedish\s+/,""), state === "in" ? '<span class="live">LIVE</span>' : state === "post" ? '<span class="pill">Slut</span>' : '', b);
+}
+/* how current a series is: live now beats today, today beats soon, recent results fade faster than upcoming games */
+function relevance(list){
+  const now = Date.now(); let best = -1e15;
+  for (const x of list){ if (!x || !x.t || isNaN(x.t)) continue; if (x.live) return 1e15;
+    const d = x.t - now, s = d > -2.5*3600000 && d < 0 ? 0 : d >= 0 ? -d : -(-d - 2.5*3600000) * 1.6; if (s > best) best = s; }
+  return best;
+}
+function sportSections(){
+  const h = hamEvents(), sw = sweData(), now = Date.now();
+  const espnT = e => ({t: Date.parse(e.date), live: stOf(e) === "in"});
+  const secs = [
+    {key:"ham", html: bajenCards()+roundCard()+tableCard(), rel: relevance([h.live, h.next, h.last].filter(Boolean).map(espnT).concat(h.round.map(espnT)).concat(h.upcoming.map(espnT)))},
+    {key:"swe", html: sweCard(), rel: relevance(sw.evs.map(espnT))}
+  ];
+  LOCAL.forEach(t => {
+    const mg = myGames(t), d = parseLaget((S.vars[t.v]||{}).value), list = mg ? mg.map(g => ({t:g.t})) : [];
+    if (!mg && d){ if (d.next){ const x = svDate(d.next.when, now); if (x) list.push({t:x.t}); } if (d.last){ const x = svDate(d.last.info, now); if (x) list.push({t:x.t}); } }
+    secs.push({key:t.v, html: localCard(t), rel: relevance(list)});
+  });
+  secs.forEach((s,i) => s.i = i);
+  return secs.sort((a,b) => (b.rel - a.rel) || (a.i - b.i));
+}
 let sportAt = 0;
 function viewSport(){
-  if (S.mcp && Date.now() - sportAt > 5*60000){ sportAt = Date.now(); S.mcp.callTool(HOMEY, "start_flow", {flowId:FLOW.swe, flowType:"advanced"}).catch(()=>{}); S.mcp.callTool(HOMEY, "start_flow", {flowId:FLOW.sweTab, flowType:"advanced"}).catch(()=>{}); S.mcp.callTool(HOMEY, "start_flow", {flowId:FLOW.ham, flowType:"advanced"}).then(() => invalidate("list_variables", 5000)).catch(()=>{}); }
+  if (S.mcp && Date.now() - sportAt > 5*60000){ sportAt = Date.now(); [FLOW.swe, FLOW.sweTab, FLOW.deep].forEach(f => S.mcp.callTool(HOMEY, "start_flow", {flowId:f, flowType:"advanced"}).catch(()=>{})); S.mcp.callTool(HOMEY, "start_flow", {flowId:FLOW.ham, flowType:"advanced"}).then(() => { invalidate("list_variables", 5000); invalidate("list_variables", 12000); }).catch(()=>{}); }
   try { sweFollow(); } catch(e){}
-  return '<h1 class="vt">Sport</h1><div class="grid"><div class="stack">'+bajenCards()+sweCard()+roundCard()+'</div><div class="stack">'+tableCard()+'</div><div class="stack">'+LOCAL.map(localCard).join("")+'</div></div>';
+  return '<h1 class="vt">Sport</h1><div class="small muted" style="margin:-8px 0 14px">Mest aktuella först. Tryck på en match för mer.</div><div class="grid">'+sportSections().map(s => '<div class="stack" data-sec="'+esc(s.key)+'">'+s.html+'</div>').join("")+'</div>';
 }
 
 /* ---------- render + events ---------- */
@@ -2085,6 +2264,11 @@ document.addEventListener("click", e => {
   else if (a === "consreset"){ const k = b.dataset.k; /* two taps so a stray tap does not reset the counter */
     if (S.consArm === k){ S.consArm = null; clearTimeout(S.consT); runFlow(VACRESET[k], b.dataset.label+" är nollställd", b); invalidate("list_devices", 4000); renderSheet(); }
     else { S.consArm = k; clearTimeout(S.consT); S.consT = setTimeout(() => { S.consArm = null; renderSheet(); }, 4000); renderSheet(); } }
+  else if (a === "match"){ S.sheet = {kind:"match", id:b.dataset.id, lg:b.dataset.lg}; S.mevf = "all"; renderSheet(); }
+  else if (a === "mfetch"){ if (S.sheet && S.sheet.kind === "match") matchFetch(S.sheet.id, S.sheet.lg); }
+  else if (a === "mevf"){ S.mevf = b.dataset.v; renderSheet(); }
+  else if (a === "lmatch"){ S.sheet = {kind:"lmatch", v:b.dataset.v, k:b.dataset.k}; renderSheet(); if (S.mcp && !lagetGames(LOCAL.find(x => x.v === b.dataset.v)||{})){ S.mcp.callTool(HOMEY, "start_flow", {flowId:FLOW.deep, flowType:"advanced"}).then(() => { invalidate("list_variables", 5000); invalidate("list_variables", 12000); }).catch(()=>{}); } }
+  else if (a === "lgall"){ S.lgOpen = S.lgOpen === b.dataset.v ? null : b.dataset.v; render(); }
   else if (a === "elsheet"){ S.sheet = {kind:"el", k:b.dataset.k}; renderSheet(); }
   else if (a === "bussheet"){ S.sheet = {kind:"bus"}; renderSheet(); }
   else if (a === "busdir"){ S.busDir = Number(b.dataset.v); renderSheet(); }
