@@ -205,6 +205,7 @@ input.warmth::-webkit-slider-thumb{margin-top:-4px}
 .htab .hrow{display:grid;grid-template-columns:26px 24px 40px 1fr 1fr 74px;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.06)}
 button.chip{border:0;font:inherit;font-size:13px;font-weight:600;cursor:pointer;min-height:40px}button.chip[aria-pressed=true]{background:var(--info);color:#06121f;box-shadow:none}
 .juldot{width:14px;height:14px;border-radius:50%;flex:none;margin-right:10px;background:#3a4a7a}.julrow.on:not(.day) .juldot{animation:julfade 14s ease-in-out infinite}@keyframes julfade{0%,43%{background:#19e05a;box-shadow:0 0 12px #19e05a}57%,100%{background:#ff2b3a;box-shadow:0 0 12px #ff2b3a}}@media (prefers-reduced-motion:reduce){.julrow.on .juldot{animation:none;background:linear-gradient(90deg,#19e05a 50%,#ff2b3a 50%)}}
+button.tile.tbtn{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;border:0}button.tile.tbtn:active{transform:scale(.98)}button.tile.tbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .rowbtn{all:unset;box-sizing:border-box;display:block;min-width:0;cursor:pointer;border-radius:8px}.rowbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .sbars{display:flex;align-items:flex-end;gap:4px;height:96px;margin-top:8px}.sbars>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}.sbars i{display:block;width:100%;border-radius:5px 5px 2px 2px;background:var(--snow);min-height:2px}.sbars .fut i{background:repeating-linear-gradient(45deg,var(--snow) 0 4px,rgba(255,255,255,.25) 4px 8px)}.sbars span{font-size:11px;margin-top:4px;color:var(--muted);white-space:nowrap}.sbars b{font-size:11px;margin-bottom:2px}
 .cons{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cons>div{padding:10px 12px;border-radius:13px;background:rgba(36,49,96,.45)}
@@ -610,7 +611,7 @@ async function boot(){
       if (arr){ S.vars = {}; arr.forEach(v => S.vars[v.id] = v); S.varsAt = (ev.result.cache && ev.result.cache.storedAt) || Date.now(); delete S.err.vars;
         const cj = getVarJSON(VAR.camImg); if (cj && cj.name){ S.camCache = S.camCache || {}; S.camCache[cj.name] = cj; if (S.camReq === cj.name && Date.parse(cj.at) >= S.camReqAt - 5000) S.camReq = null; } }
     } else S.err.vars = ev.error;
-    render(); if (S.sheet && /^(ski|bus|wx)$/.test(S.sheet.kind)) renderSheet();
+    render(); if (S.sheet && /^(ski|bus|wx|el)$/.test(S.sheet.kind)) renderSheet();
   }, {refetchInterval:300000, cache:{staleTime:240000, gcTime:3600000}});
   try { mcp.watchTool(GCAL, "list_events", {orderBy:"startTime", pageSize:12}, ev => {
     if (ev.type === "data"){ const p = parseLoose(ev.result.payload)||{}; S.cal = p.events || p.items || (Array.isArray(p)?p:[]); delete S.err.cal; } else S.err.cal = ev.error;
@@ -1012,6 +1013,7 @@ function renderSheet(){
 function renderSheetBody(){
   const host = $("#sheetHost");
   if (!S.sheet){ host.innerHTML = ""; return; }
+  if (S.sheet.kind === "el"){ host.innerHTML = elSheet(S.sheet.k); bindSheetDrag(); return; }
   if (S.sheet.kind === "bus"){ host.innerHTML = busSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "wx"){ const w = wxData(); if (!w || !w.daily){ S.sheet = null; host.innerHTML = ""; return; } host.innerHTML = wxSheet(w, S.sheet.k, S.sheet.i); bindSheetDrag(); return; }
   if (S.sheet.kind === "ski"){ const r = ((snowData()||{}).rows||[]).find(x => x.name === S.sheet.name); if (!r){ S.sheet = null; host.innerHTML = ""; return; } host.innerHTML = skiSheet(r); bindSheetDrag(); return; }
@@ -1195,6 +1197,61 @@ function alarmCard(){
   body += awayBlock();
   return card({title:"Larm", ic:"shield", c:"var(--"+(a.cls==="ok"?"ok":a.cls)+")", right:'<span class="pill '+a.cls+'">'+esc(a.label)+'</span>'}, body);
 }
+/* ---------- pop-ups for the energy tiles: solar, bought and sold today ---------- */
+/* today's hours from the 5-minute power history (flow "App: Effekthistorik"): kWh per hour for grid import, export and solar */
+function elHours(){
+  const j = getVarJSON(VAR_EFF), d = j && j.d1; if (!d || !Array.isArray(d.grid)) return null;
+  const dk = t => new Intl.DateTimeFormat("sv-SE",{timeZone:TZ}).format(t), hr = t => +new Intl.DateTimeFormat("sv-SE",{hour:"2-digit",hourCycle:"h23",timeZone:TZ}).format(t), today = dk(Date.now());
+  const H = Array.from({length:24}, (_, h) => ({h, imp:0, exp:0, sol:0, n:0})), kwh = d.step/3600e3/1000;
+  d.grid.forEach((g, i) => { const tt = d.from + i*d.step; if (dk(tt) !== today) return; const x = H[hr(tt)], s = (d.sol||[])[i]; x.n++;
+    if (g != null){ if (g > 0) x.imp += g*kwh; else x.exp += -g*kwh; } if (s != null && s > 0) x.sol += s*kwh; });
+  return H;
+}
+function hourBars(H, key, col, priceFor){
+  if (!H) return '<div class="muted small">Timvärden saknas ännu.</div>';
+  const nowH = +new Intl.DateTimeFormat("sv-SE",{hour:"2-digit",hourCycle:"h23",timeZone:TZ}).format(Date.now()), max = Math.max(.1, ...H.map(x => x[key]));
+  const W = 340, Hh = 130, L = 26, B = 20, T = 10, bw = (W-L)/24, y = v => T + (Hh-T-B)*(1 - v/max);
+  const bars = H.map((x,i) => { if (i > nowH) return ""; const v = x[key]; return '<rect x="'+(L+i*bw+.6).toFixed(1)+'" y="'+y(v).toFixed(1)+'" width="'+(bw-1.2).toFixed(1)+'" height="'+Math.max(.5,(Hh-B)-y(v)).toFixed(1)+'" rx="1.5" fill="'+col+'" opacity="'+(i===nowH?.55:.9)+'"><title>'+String(i).padStart(2,"0")+':00 '+f2(v)+' kWh'+(priceFor?' · '+f2(priceFor(i))+' kr/kWh':'')+'</title></rect>'; }).join("");
+  const ticks = [0, max/2, max].map(v => '<line x1="'+L+'" x2="'+W+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="var(--line)"/><text x="'+(L-4)+'" y="'+(y(v)+3)+'" font-size="10" text-anchor="end" fill="var(--muted)">'+f1(v)+'</text>').join("");
+  const xl = [0,6,12,18,23].map(h => '<text x="'+(L+(h+.5)*bw)+'" y="'+(Hh-6)+'" font-size="10" text-anchor="middle" fill="var(--muted)">'+String(h).padStart(2,"0")+'</text>').join("");
+  return '<svg viewBox="0 0 '+W+' '+Hh+'" width="100%" style="display:block;margin-top:6px" role="img" aria-label="kWh per timme idag">'+ticks+bars+xl+'</svg><div class="xs muted">kWh per timme idag. Pågående timme är ljusare.</div>';
+}
+function elSheet(k){
+  const pu = (dev(DEV.pulse)||{}).state || {}, so = solState() || {}, td = (getVarJSON(VAR_EFF)||{}).today || {}, H = elHours();
+  const elm = getVarJSON(EL_VAR), mk = (() => { const n = new Date(); return n.getFullYear()+"-"+String(n.getMonth()+1).padStart(2,"0"); })(), mon = (elm && elm.months && elm.months[mk]) || {};
+  const p = netPower(), sp = spot(), price = Number((S.vars[VAR.price]||{}).value), dk = t => new Intl.DateTimeFormat("sv-SE",{timeZone:TZ}).format(t), today = dk(Date.now());
+  const hourPrice = h => { if (!sp) return null; const x = sp.find(e => dk(e.t) === today && +new Intl.DateTimeFormat("sv-SE",{hour:"2-digit",hourCycle:"h23",timeZone:TZ}).format(e.t) === h); return x ? x.v : null; };
+  const sum = key => H ? H.reduce((s,x) => s + x[key], 0) : null, n = v => v != null && isFinite(v);
+  if (k === "sol"){
+    const solT = n(td.sol) ? td.sol : so["meter_power.day"], peak = (() => { const j = getVarJSON(VAR_EFF), d = j && j.d1; if (!d || !d.sol) return null; let m = null; d.sol.forEach((v,i) => { if (v != null && dk(d.from+i*d.step) === today && (!m || v > m.v)) m = {v, t:d.from+i*d.step}; }); return m; })();
+    const self = n(solT) && n(td.exp) ? Math.max(0, solT - td.exp) : null, st = String(so.inverter_status||"");
+    const stTxt = {producing:"Producerar", sleeping:"Vilar (mörkt)", starting:"Startar", mppt:"Producerar", throttled:"Begränsad", fault:"Fel", off:"Av"}[st.toLowerCase()] || st || "–";
+    return sheetFrame("Solceller", "SolarEdge, 12,3 kWp", '<span class="pill '+(so.alarm_problem?"warn":/produc|mppt/i.test(st)?"ok":"")+'">'+esc(stTxt)+'</span>',
+      '<div class="row" style="align-items:flex-end;margin-top:14px"><div class="grow"><span class="big num">'+f0(so.measure_power)+'</span><span class="unit">W just nu</span></div><div style="text-align:right"><b class="num">'+(n(solT)?f1(solT)+" kWh":"–")+'</b><div class="xs muted">idag</div></div></div>'+
+      '<div class="lbl">Produktion idag</div>'+hourBars(H, "sol", "#ffc355")+
+      '<div class="cons" style="margin-top:12px">'+kv("Toppeffekt idag", peak?f2(peak.v/1000)+" kW kl "+tFmt.format(peak.t):"–")+kv("Använt själva", n(self)?f1(self)+" kWh":"–")+kv("Sålt idag", n(td.exp)?f1(td.exp)+" kWh":"–")+kv("Denna månad", n(mon.sol)?f0(mon.sol)+" kWh":"–")+'</div>'+
+      '<div class="lbl">Växelriktaren</div><div class="cons">'+kv("Status", esc(stTxt), !!so.alarm_problem)+kv("Temperatur", n(so.measure_temperature)?f1(so.measure_temperature)+" °C":"–")+kv("DC-spänning", n(so["measure_voltage.dc"])?f0(so["measure_voltage.dc"])+" V":"–")+kv("Frekvens", n(so.measure_frequency)?f2(so.measure_frequency)+" Hz":"–")+kv("Spänning L1–L3", [1,2,3].map(i => n(so["measure_voltage."+i])?f0(so["measure_voltage."+i]):"–").join(" / ")+" V")+kv("Producerat totalt", n(so.meter_power)?f0(so.meter_power)+" kWh":"–")+'</div>'+
+      '<div class="note">Läses direkt från växelriktaren via Modbus. Timstaplarna räknas fram ur effekten var femte minut, så de kan skilja lite mot SolarEdge-appen.</div>');
+  }
+  if (k === "imp"){
+    const imp = n(pu.meter_power) ? pu.meter_power : td.imp, cost = pu.accumulatedCost, avg = n(cost) && imp > 0 ? cost/imp : null;
+    const peakH = H ? H.reduce((m,x) => x.imp > m.imp ? x : m, H[0]) : null;
+    return sheetFrame("Köpt el idag", "Från elnätet, mätt av Tibber Pulse", p > 0 ? '<span class="pill warn num">köper '+f1(p/1000)+' kW</span>' : '<span class="pill ok">köper inget nu</span>',
+      '<div class="row" style="align-items:flex-end;margin-top:14px"><div class="grow"><span class="big num">'+f1(imp)+'</span><span class="unit">kWh idag</span></div><div style="text-align:right"><b class="num">'+(n(cost)?f0(cost)+" kr":"–")+'</b><div class="xs muted">enligt Tibber</div></div></div>'+
+      '<div class="lbl">Per timme idag</div>'+hourBars(H, "imp", "#ff8a3d", hourPrice)+
+      '<div class="cons" style="margin-top:12px">'+kv("Snittpris idag", n(avg)?f2(avg)+" kr/kWh":"–")+kv("Pris just nu", n(price)?f2(price)+" kr/kWh":"–")+kv("Mest köpt", peakH && peakH.imp>0?String(peakH.h).padStart(2,"0")+"–"+String(peakH.h+1).padStart(2,"0")+" · "+f1(peakH.imp)+" kWh":"–")+kv("Hittills i månaden", n(mon.imp)?f0(mon.imp)+" kWh"+(n(mon.cost)?" · "+f0(mon.cost)+" kr":""):"–")+'</div>'+
+      (pu["measure_current.L1"]!=null?'<div class="lbl">Ström per fas just nu</div><div class="cons">'+[1,2,3].map(i => kv("L"+i, f1(pu["measure_current.L"+i])+" A", (pu["measure_current.L"+i]||0) > 16)).join("")+kv("Totalt köpt", n(pu["meter_power.imported"])?f0(pu["meter_power.imported"])+" kWh":"–")+'</div>':'')+
+      '<div class="note">Kronorna är Tibbers egen summering för dagen och följer ditt avtal. Månaden räknas med spotpriset och kan därför skilja lite.</div>');
+  }
+  /* sold */
+  const exp = td.exp, est = H && sp ? H.reduce((s,x) => { const pr = hourPrice(x.h); return s + (pr != null ? x.exp*pr : 0); }, 0) : null;
+  const peakE = H ? H.reduce((m,x) => x.exp > m.exp ? x : m, H[0]) : null;
+  return sheetFrame("Såld el idag", "Till elnätet, mätt av Tibber Pulse", p < 0 ? '<span class="pill ok num">säljer '+f1(-p/1000)+' kW</span>' : '<span class="pill">säljer inget nu</span>',
+    '<div class="row" style="align-items:flex-end;margin-top:14px"><div class="grow"><span class="big num">'+f1(exp)+'</span><span class="unit">kWh idag</span></div><div style="text-align:right"><b class="num">'+(n(est)?"≈ "+f0(est)+" kr":"–")+'</b><div class="xs muted">spotpris för timmarna</div></div></div>'+
+    '<div class="lbl">Per timme idag</div>'+hourBars(H, "exp", "#2bd47d", hourPrice)+
+    '<div class="cons" style="margin-top:12px">'+kv("Mest sålt", peakE && peakE.exp>0?String(peakE.h).padStart(2,"0")+"–"+String(peakE.h+1).padStart(2,"0")+" · "+f1(peakE.exp)+" kWh":"–")+kv("Sol idag", n(td.sol)?f1(td.sol)+" kWh":"–")+kv("Hittills i månaden", n(mon.exp)?f0(mon.exp)+" kWh":"–")+kv("Totalt sålt", n(pu["meter_power.exported"])?f0(pu["meter_power.exported"])+" kWh":"–")+'</div>'+
+    '<div class="note">Kronorna är en uppskattning: såld el per timme gånger timmens spotpris, utan skattereduktion och nätnytta. Det du faktiskt får betalt står på fakturan från Tibber.</div>');
+}
 function energyCard(){
   /* Energidongeln har stått still sedan i mars: allt räknas från Tibber Pulse och flödet "App: Effekthistorik" */
   const pu = (dev(DEV.pulse)||{}).state || {}, so = solState() || {}, z = (dev(DEV.zaptec)||{}).state || {}, td = (getVarJSON(VAR_EFF)||{}).today || {};
@@ -1204,10 +1261,10 @@ function energyCard(){
   const sol = so.measure_power, car = z.measure_power || 0;
   let body = '<div class="row" style="align-items:flex-end"><div class="grow"><span class="big num">'+f2(Math.abs(p)/1000)+'</span><span class="unit">kW '+(exporting?"säljs till nätet":"köps från nätet")+'</span></div>'+(hasPrice?'<div style="text-align:right"><b class="num">'+f2(price)+' kr</b><div class="xs muted">per kWh nu</div></div>':'')+'</div>'+
     '<div class="tiles" style="margin-top:12px">'+
-    '<div class="tile"><div class="k">Solceller</div><div class="v num">'+f0(sol)+'<span class="unit">W</span></div><div class="s">'+f1(td.sol != null ? td.sol : so["meter_power.day"])+' kWh idag</div></div>'+
-    '<div class="tile"><div class="k">Laddbox</div><div class="v num">'+f1(car/1000)+'<span class="unit">kW</span></div><div class="s">'+(z["alarm_generic.car_connected"]?"Bil inkopplad":"Ingen bil")+'</div></div>'+
-    '<div class="tile"><div class="k">Köpt idag</div><div class="v num">'+f1(pu.meter_power != null ? pu.meter_power : td.imp)+'<span class="unit">kWh</span></div>'+(pu.accumulatedCost!=null?'<div class="s">'+f0(pu.accumulatedCost)+' kr hittills</div>':'')+'</div>'+
-    '<div class="tile"><div class="k">Sålt idag</div><div class="v num">'+f1(td.exp)+'<span class="unit">kWh</span></div></div></div>';
+    '<button type="button" class="tile tbtn" data-act="elsheet" data-k="sol"><div class="k">Solceller ›</div><div class="v num">'+f0(sol)+'<span class="unit">W</span></div><div class="s">'+f1(td.sol != null ? td.sol : so["meter_power.day"])+' kWh idag</div></button>'+
+    '<button type="button" class="tile tbtn" data-act="msheet" data-k="car"><div class="k">Laddbox ›</div><div class="v num">'+f1(car/1000)+'<span class="unit">kW</span></div><div class="s">'+(z["alarm_generic.car_connected"]?"Bil inkopplad":"Ingen bil")+'</div></button>'+
+    '<button type="button" class="tile tbtn" data-act="elsheet" data-k="imp"><div class="k">Köpt idag ›</div><div class="v num">'+f1(pu.meter_power != null ? pu.meter_power : td.imp)+'<span class="unit">kWh</span></div>'+(pu.accumulatedCost!=null?'<div class="s">'+f0(pu.accumulatedCost)+' kr hittills</div>':'')+'</button>'+
+    '<button type="button" class="tile tbtn" data-act="elsheet" data-k="exp"><div class="k">Sålt idag ›</div><div class="v num">'+f1(td.exp)+'<span class="unit">kWh</span></div>'+(exporting?'<div class="s">Säljer just nu</div>':'')+'</button></div>';
   if (pu["measure_current.L1"] != null) body += '<div class="lbl">Belastning per fas</div>'+[1,2,3].map(i => { const a = pu["measure_current.L"+i]||0, l = a/FUSE*100; return '<div class="row xs" style="margin-top:5px"><span class="muted" style="width:20px">L'+i+'</span><div class="bar grow" style="--bc:'+(l>80?"var(--bad)":l>60?"var(--warn)":"var(--ok)")+'"><i style="width:'+clamp(l,0,100)+'%"></i></div><span class="num" style="width:54px;text-align:right">'+f1(a)+' A</span></div>'; }).join("");
   return card({title:"El just nu", ic:"bolt", c:"var(--warn)", right:(so.alarm_problem||so.alarm_connectivity)?'<span class="pill warn">Kolla växelriktaren</span>':''}, body);
 }
@@ -2028,6 +2085,7 @@ document.addEventListener("click", e => {
   else if (a === "consreset"){ const k = b.dataset.k; /* two taps so a stray tap does not reset the counter */
     if (S.consArm === k){ S.consArm = null; clearTimeout(S.consT); runFlow(VACRESET[k], b.dataset.label+" är nollställd", b); invalidate("list_devices", 4000); renderSheet(); }
     else { S.consArm = k; clearTimeout(S.consT); S.consT = setTimeout(() => { S.consArm = null; renderSheet(); }, 4000); renderSheet(); } }
+  else if (a === "elsheet"){ S.sheet = {kind:"el", k:b.dataset.k}; renderSheet(); }
   else if (a === "bussheet"){ S.sheet = {kind:"bus"}; renderSheet(); }
   else if (a === "busdir"){ S.busDir = Number(b.dataset.v); renderSheet(); }
   else if (a === "wxsheet"){ S.sheet = {kind:"wx", k:b.dataset.k, i:b.dataset.i!=null?Number(b.dataset.i):null}; renderSheet(); }
