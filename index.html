@@ -1974,6 +1974,11 @@ function gRow(t, g){
   const k = g.href || (g.home+"|"+g.away+"|"+g.t), up = !g.res, o = gOut(g);
   return '<button type="button" class="li" data-act="lmatch" data-v="'+esc(t.v)+'" data-k="'+esc(k)+'"><span class="xs muted" style="width:86px">'+whenTxt(g.t)+'</span><span class="grow ellip">'+(g.mine && g.ownName ? '<b>'+(g.ownName===g.home?"Hemma":"Borta")+'</b> mot '+esc(g.ownName===g.home?g.away:g.home) : esc(g.home)+' – '+esc(g.away))+'</span>'+(up ? '' : '<b class="num">'+g.res[0]+'–'+g.res[1]+'</b>'+(o?'<span class="form"><i class="'+o+'">'+({W:"V",D:"O",L:"F"})[o]+'</i></span>':''))+'</button>';
 }
+/* Svensk Innebandys app (Innebandy Play) has free live scores down to youth series */
+function ibAppUrl(){ const ua = navigator.userAgent||""; return /iPhone|iPad|iPod|Macintosh.*Mobile/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "https://apps.apple.com/se/app/svensk-innebandy-officiell/id705888962" : /Android/i.test(ua) ? "https://play.google.com/store/apps/details?id=se.innebandy.mobilapp" : "https://play.innebandy.se/"; }
+const isIb = t => /^Innebandy/i.test(t.sport||"");
+const ibLive = (t, g) => isIb(t) && g && g.t && !g.res && Date.now() > g.t - 30*60000 && Date.now() < g.t + 3*3600000;
+const ibBtn = (lbl) => '<a class="btn pri" style="width:100%;margin-bottom:8px" href="'+ibAppUrl()+'" target="_blank" rel="noopener">'+ic("ball",14)+(lbl||"Följ live i Innebandyappen")+' ↗</a>';
 function localCard(t){
   const d = parseLaget((S.vars[t.v]||{}).value), mg = myGames(t), link = '<a class="btn" style="margin-top:12px;width:100%" href="'+t.url+'" target="_blank" rel="noopener">Lagets sida på laget.se ↗</a>';
   if (!d && !mg) return card({title:t.title, ic:"ball", c:t.c}, '<div class="muted">'+(S.noMcp?"Visas när appen är ansluten till Homey.":"Hämtas från laget.se av Homey var 30:e minut.")+'</div>'+link);
@@ -1984,6 +1989,7 @@ function localCard(t){
     const place = d && d.next && d.next.place && (!nx || sameTeam(d.next.opp, nx.ownName === nx.home ? nx.away : nx.home)) ? d.next.place : "";
     const opp = nx ? (nx.ownName === nx.home ? nx.away : nx.home) : d.next.opp, home = nx ? nx.ownName === nx.home : null;
     b += '<button type="button" class="rowbtn tile" style="width:100%;margin-bottom:8px" data-act="lmatch" data-v="'+esc(t.v)+'" data-k="'+esc(nx ? (nx.href||"") : "next")+'"><div class="row"><div class="k grow">Nästa match</div><span class="xs muted">›</span></div><div style="font-weight:700">'+(home==null?"":home?"Hemma mot ":"Borta mot ")+esc(opp)+'</div><div class="s">'+esc(nx ? whenTxt(nx.t) : d.next.when)+(place?" · "+esc(place):"")+'</div></button>';
+    if (ibLive(t, nx || (d.next && {t:(svDate(d.next.when, Date.now())||{}).t}))) b += ibBtn();
   } else b += '<div class="small muted" style="margin-bottom:8px">Ingen kommande seriematch är inlagd. Säsongen kan vara slut.</div>';
   const last = ls ? {home:ls.home, away:ls.away, res:ls.res[0]+" - "+ls.res[1], info:dShort.format(ls.t), k:ls.href||""} : d && d.last && d.last.res ? Object.assign({k:"last"}, d.last) : null;
   if (last){
@@ -2030,6 +2036,7 @@ function lmatchSheet(){
     const meets = games.filter(x => x !== g && ((sameTeam(x.home, names[0]) && sameTeam(x.away, names[1])) || (sameTeam(x.home, names[1]) && sameTeam(x.away, names[0])))).sort((a,b) => a.t - b.t);
     if (meets.length) b += '<div class="lbl">Andra möten i serien</div><div class="list">'+meets.map(x => gRow(t, x)).join("")+'</div>';
   } else if (S.mcp) b += '<div class="xs muted" style="margin-top:12px">Hämtar seriens alla matcher från laget.se för form och inbördes möten …</div>';
+  if (isIb(t) && !g.res) b += '<div style="margin-top:14px">'+ibBtn(ibLive(t, g) ? "Följ live i Innebandyappen" : "Följ matchen i Innebandyappen")+'<div class="xs muted">Svensk Innebandys app visar mål och utvisningar live, gratis, när sekretariatet rapporterar matchen.</div></div>';
   b += '<a class="btn" style="margin-top:14px;width:100%" href="'+(g.href ? "https://www.laget.se"+esc(g.href) : t.url)+'" target="_blank" rel="noopener">'+(g.href?"Matchen på laget.se":"Lagets sida på laget.se")+' ↗</a>';
   return sheetFrame(g.fromPage && g.opp ? t.title+" – "+g.opp : home+" – "+away, t.title+" · "+t.sport.split(" · ")[0], g.res ? '<span class="pill">Slut</span>' : g.t && Math.abs(g.t - Date.now()) < 2*3600000 ? '<span class="live">NU</span>' : '', b);
 }
