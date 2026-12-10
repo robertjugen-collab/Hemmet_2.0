@@ -594,7 +594,8 @@ function settingsCard(){
 /* ---------- Homey connection ---------- */
 function indexDevices(arr){ S.devices = arr; S.byId = {}; arr.forEach(d => { d.state = d.state || {}; S.byId[d.id] = d; }); }
 async function boot(){
-  render();
+  try { await spCallback(); } catch(e){}
+  render(); if (SP.tok) spPoll(true);
   let mcp = null;
   if (window.claude && window.claude.use){ try { mcp = await window.claude.use("mcp"); } catch(e){ mcp = null; } }
   else {
@@ -1020,6 +1021,7 @@ function renderSheetBody(){
   const host = $("#sheetHost");
   if (!S.sheet){ host.innerHTML = ""; return; }
   if (S.sheet.kind === "el"){ host.innerHTML = elSheet(S.sheet.k); bindSheetDrag(); return; }
+  if (S.sheet.kind === "sp"){ host.innerHTML = spSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "match"){ host.innerHTML = matchSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "lmatch"){ host.innerHTML = lmatchSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "bus"){ host.innerHTML = busSheet(); bindSheetDrag(); return; }
@@ -1440,11 +1442,138 @@ function viewMedia(){
   const to = FAV_TO.find(f => f.id === S.favTo) || FAV_TO[0];
   const favCard = card({title:"Sonos-favoriter", ic:"play"}, '<div class="xs muted" style="margin-bottom:6px">Spela i</div><div class="seg">'+FAV_TO.map(f => '<button type="button" data-act="favto" data-id="'+f.id+'" aria-pressed="'+(f.id===to.id)+'">'+f.name+'</button>').join("")+'</div><div class="lbl">Välj vad som ska spelas</div><div class="seg">'+[["r","Radio"],["l","Spellistor"]].map(x => '<button type="button" data-act="favtab" data-v="'+x[0]+'" aria-pressed="'+((S.favTab||"r")===x[0])+'">'+x[1]+' <span class="num" style="opacity:.6">'+FAVS.filter(f => f[2]===x[0]).length+'</span></button>').join("")+'</div><div class="favs" data-keep="favs'+(S.favTab||"r")+'">'+FAVS.filter(f => f[2]===(S.favTab||"r")).sort((a,b) => a[1].localeCompare(b[1],"sv")).map(f => '<button type="button" class="fav" data-act="fav" data-id="'+f[0]+'" data-label="'+esc(f[1])+'"><span class="fi">'+ic(f[2]==="r"?"vol":"music",15)+'</span><span class="grow ellip"><b>'+esc(f[1])+'</b></span></button>').join("")+'</div>');
   const spk = d => '<div class="spk"><div class="row"><div class="grow"><div style="font-weight:600" class="ellip">'+esc(d.name)+(isSonos(d)?"":' <span class="xs muted">· '+esc(zoneOf(d))+'</span>')+'</div><div class="xs muted ellip">'+(noCtl(d) ? "Vilar, eller app som inte kan styras" : idle(d) ? "Vilar" : esc(d.state.speaker_track)+(d.state.speaker_artist?" · "+esc(d.state.speaker_artist):""))+(isSonos(d)&&d.state.sonos_group&&d.state.sonos_group!==d.name?' · grupp '+esc(d.state.sonos_group):'')+'</div></div>'+ctrls(d,false)+'</div>'+volRow(d)+'</div>';
-  const spotCard = card({title:"Spotify", ic:"music", c:"#1ed760"}, '<a class="btn pri" style="width:100%;justify-content:center;background:#1ed760;color:#06210f;text-decoration:none" href="https://open.spotify.com/" target="_blank" rel="noopener">'+ic("play",14)+'Öppna Spotify</a><div class="xs muted" style="margin-top:8px">Välj högtalare med högtalarikonen längst ner i Spotify, till exempel Kök eller Badrum.</div>');
-  return '<h1 class="vt">Media</h1><div class="grid"><div class="stack">'+now+spotCard+favCard+'</div><div class="stack">'+
+  const spotCard = spCard();
+  return '<h1 class="vt">Media</h1><div class="grid"><div class="stack">'+(SP.tok && SP.st && SP.st.item ? spotCard+now : now+spotCard)+favCard+'</div><div class="stack">'+
     card({title:"Sonos", ic:"vol"}, sonos.map(spk).join("")+'<div class="lbl">Grupper</div><div class="btnrow">'+SONOS_GROUP.map(g => '<button type="button" class="btn" data-act="flow" data-id="'+g.id+'" data-done="'+esc(g.label)+'">'+esc(g.label)+'</button>').join("")+'</div>')+'</div><div class="stack">'+
     card({title:"Chromecast och Google", ic:"music", c:"var(--info)", right:'<span class="xs muted num">'+cast.length+' st</span>'}, cast.sort((a,b)=>a.name.localeCompare(b.name,"sv")||a.id.localeCompare(b.id)).map(spk).join(""))+'</div></div>';
 }
+/* ---------- Spotify: log in with Spotify (PKCE, no secret) and remote-control any Spotify Connect speaker, Sonos included ----------
+   Works in the standalone web version only: Spotify sends you back to a fixed address after login. */
+const SP_DEF_CID = "fd01b77896464e40815f76ed3aa9b1e9", SP_SCOPES = "user-read-private user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-read-collaborative";
+const SP_REDIR = location.origin + location.pathname.replace(/index\.html$/, "");
+const spLS = {get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} }};
+const SP = {tok: spLS.get("lt_sp_tok", null), cid: spLS.get("lt_sp_cid", "") || SP_DEF_CID, st: null, devs: [], pls: null, res: null, q: "", at: 0, err: ""};
+const spCan = () => window.__SP_FORCE || (!(window.claude && window.claude.use) && (location.protocol === "https:" || /^(127\.0\.0\.1|localhost)$/.test(location.hostname)));
+const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+async function spLogin(){
+  if (!spCan()){ toast("Spotify-inloggningen fungerar i webbversionen på GitHub Pages."); return; }
+  if (!SP.cid){ toast("Fyll i Client ID från din Spotify-app först."); return; }
+  const v = b64u(crypto.getRandomValues(new Uint8Array(48))); try { sessionStorage.setItem("lt_sp_ver", v); } catch(e){}
+  const ch = b64u(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)));
+  location.href = "https://accounts.spotify.com/authorize?"+new URLSearchParams({response_type:"code", client_id:SP.cid, scope:SP_SCOPES, redirect_uri:SP_REDIR, code_challenge_method:"S256", code_challenge:ch, state:"lt_sp"});
+}
+async function spTokenReq(body){
+  const r = await fetch("https://accounts.spotify.com/api/token", {method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"}, body:new URLSearchParams(Object.assign({client_id:SP.cid}, body))});
+  const j = await r.json(); if (!r.ok) throw new Error(j.error_description || j.error || "Spotify-inloggningen misslyckades");
+  SP.tok = {a:j.access_token, r:j.refresh_token || (SP.tok && SP.tok.r), e:Date.now() + j.expires_in*1000}; spLS.set("lt_sp_tok", SP.tok); return SP.tok.a;
+}
+let spRefreshing = null;
+async function spToken(){
+  if (!SP.tok) throw new Error("Inte inloggad i Spotify");
+  if (Date.now() < SP.tok.e - 60000) return SP.tok.a;
+  return spRefreshing || (spRefreshing = spTokenReq({grant_type:"refresh_token", refresh_token:SP.tok.r}).catch(e => { SP.tok = null; spLS.del("lt_sp_tok"); throw e; }).finally(() => spRefreshing = null));
+}
+async function spApi(path, o){
+  o = o || {}; const t = await spToken();
+  const r = await fetch("https://api.spotify.com/v1"+path, Object.assign({}, o, {headers:{Authorization:"Bearer "+t, "Content-Type":"application/json"}}));
+  if (r.status === 204 || r.status === 202) return null;
+  const txt = await r.text(); let j = null; try { j = txt ? JSON.parse(txt) : null; } catch(e){}
+  if (!r.ok){ const e = new Error((j && j.error && j.error.message) || ("Spotify svarade "+r.status)); e.status = r.status; e.reason = j && j.error && j.error.reason; throw e; }
+  return j;
+}
+/* back from Spotify's login page */
+async function spCallback(){
+  const p = new URLSearchParams(location.search); if (p.get("state") !== "lt_sp" || !(p.get("code") || p.get("error"))) return;
+  history.replaceState(null, "", SP_REDIR + location.hash);
+  if (p.get("error")){ setTimeout(() => toast("Spotify-inloggningen avbröts"), 500); return; }
+  let v = ""; try { v = sessionStorage.getItem("lt_sp_ver") || ""; sessionStorage.removeItem("lt_sp_ver"); } catch(e){}
+  try { await spTokenReq({grant_type:"authorization_code", code:p.get("code"), redirect_uri:SP_REDIR, code_verifier:v}); S.view = "media"; setTimeout(() => toast("Inloggad i Spotify"), 500); spPoll(true); }
+  catch(e){ SP.err = e.message; setTimeout(() => toast(e.message), 500); }
+}
+function spLogout(){ SP.tok = null; SP.st = null; SP.devs = []; SP.pls = null; SP.res = null; spLS.del("lt_sp_tok"); render(); }
+async function spPoll(full){
+  if (!SP.tok || spPoll.busy) return; spPoll.busy = true;
+  try {
+    const [st, dv] = await Promise.all([spApi("/me/player?additional_types=episode"), (full || Date.now() - (SP.devAt||0) > 20000) ? spApi("/me/player/devices") : Promise.resolve(null)]);
+    SP.st = st; if (dv){ SP.devs = dv.devices || []; SP.devAt = Date.now(); } SP.at = Date.now(); SP.err = "";
+    if (full && !SP.pls) spApi("/me/playlists?limit=40").then(j => { SP.pls = (j && j.items || []).filter(Boolean); if (S.sheet && S.sheet.kind === "sp") renderSheet(); }).catch(() => {});
+  } catch(e){ SP.err = e.message; } finally { spPoll.busy = false; }
+  if (S.view === "media") render(); if (S.sheet && S.sheet.kind === "sp") renderSheet();
+}
+setInterval(() => { if (SP.tok && document.visibilityState !== "hidden" && (S.view === "media" || (S.sheet && S.sheet.kind === "sp"))) spPoll(false); }, 5000);
+const spDevName = d => d ? (d.name || "Okänd enhet") : "";
+const spDevIc = t => /speaker/i.test(t) ? "vol" : /tv|castvideo|stb/i.test(t) ? "cam" : /computer/i.test(t) ? "gear" : "music";
+function spErr(e){
+  if (e.status === 404) return "Ingen aktiv Spotify-enhet. Välj en högtalare först.";
+  if (e.status === 403 && /premium/i.test(e.reason||e.message)) return "Fjärrstyrning kräver Spotify Premium.";
+  if (e.status === 403) return "Spotify tillät inte det just nu: "+e.message;
+  return e.message;
+}
+async function spDo(act, btn, arg){
+  const dev = SP.st && SP.st.device, did = arg && arg.device || (dev && dev.id) || (SP.devs.find(d => d.is_active) || {}).id;
+  const q = did ? "?device_id="+encodeURIComponent(did) : "";
+  if (btn) btn.classList.add("busy");
+  try {
+    if (act === "toggle") await spApi("/me/player/"+(SP.st && SP.st.is_playing ? "pause" : "play")+q, {method:"PUT"});
+    else if (act === "next") await spApi("/me/player/next"+q, {method:"POST"});
+    else if (act === "prev") await spApi("/me/player/previous"+q, {method:"POST"});
+    else if (act === "dev") { await spApi("/me/player", {method:"PUT", body:JSON.stringify({device_ids:[arg.device], play:true})}); toast("Spelar i "+arg.name); }
+    else if (act === "vol") await spApi("/me/player/volume?volume_percent="+arg.v+(did?"&device_id="+encodeURIComponent(did):""), {method:"PUT"});
+    else if (act === "shuffle") await spApi("/me/player/shuffle?state="+!(SP.st && SP.st.shuffle_state)+(did?"&device_id="+encodeURIComponent(did):""), {method:"PUT"});
+    else if (act === "play"){
+      if (!did){ toast("Välj en högtalare först"); return; }
+      await spApi("/me/player/play"+q, {method:"PUT", body:JSON.stringify(arg.uri.indexOf(":track:") > 0 ? {uris:[arg.uri]} : {context_uri:arg.uri})}); toast("Spelar "+arg.name);
+    }
+    setTimeout(() => spPoll(true), 700); setTimeout(() => spPoll(false), 2500);
+  } catch(e){ toast(spErr(e)); } finally { if (btn) btn.classList.remove("busy"); }
+}
+async function spSearch(q){
+  SP.q = q; if (!q.trim()){ SP.res = null; renderSheet(); return; }
+  SP.res = "busy"; renderSheet();
+  try { const j = await spApi("/search?"+new URLSearchParams({q, type:"track,playlist,album,artist", limit:"6", market:"from_token"})); SP.res = j; }
+  catch(e){ SP.res = {error:spErr(e)}; } renderSheet();
+}
+function spCard(){
+  const open = '<a class="btn" style="width:100%;text-decoration:none" href="https://open.spotify.com/" target="_blank" rel="noopener">'+ic("music",14)+'Öppna Spotify</a>';
+  if (!spCan()) return card({title:"Spotify", ic:"music", c:"#1ed760"}, '<a class="btn pri" style="width:100%;background:#1ed760;color:#06210f;text-decoration:none" href="https://open.spotify.com/" target="_blank" rel="noopener">'+ic("play",14)+'Öppna Spotify</a><div class="xs muted" style="margin-top:8px">Välj högtalare med högtalarikonen längst ner i Spotify. Styrning direkt i appen finns i webbversionen på GitHub Pages, där du loggar in med Spotify.</div>');
+  if (!SP.tok) return card({title:"Spotify", ic:"music", c:"#1ed760"}, '<div class="small muted" style="margin-bottom:10px">Logga in så kan du se vad som spelas, styra och välja högtalare, även Sonos, direkt här.</div><button type="button" class="btn pri" style="width:100%;background:#1ed760;color:#06210f" data-act="splogin">'+ic("play",14)+'Logga in med Spotify</button>'+(SP.err?'<div class="xs" style="color:var(--bad);margin-top:8px">'+esc(SP.err)+'</div>':'')+
+    '<details style="margin-top:10px"><summary class="xs muted" style="cursor:pointer">Inställningar för Spotify-appen</summary><div class="xs muted" style="margin:8px 0 4px">Client ID från developer.spotify.com</div><input class="inp" id="spCid" type="text" value="'+esc(SP.cid)+'" autocomplete="off" spellcheck="false" style="width:100%"><div class="xs muted" style="margin-top:8px">Lägg in den här adressen som Redirect URI i Spotify-appen:</div><code class="xs" style="display:block;word-break:break-all;margin-top:4px;user-select:all">'+esc(SP_REDIR)+'</code></details>');
+  const st = SP.st, it = st && st.item, dev = st && st.device, pl = !!(st && st.is_playing);
+  const art = it && ((it.album && it.album.images) || it.images || [])[0];
+  let b = '';
+  if (it) b += '<div class="np"><div style="width:64px;height:64px;border-radius:10px;overflow:hidden;flex:none;background:var(--line)">'+(art?'<img src="'+esc(art.url)+'" alt="" width="64" height="64" style="width:64px;height:64px;object-fit:cover;display:block">':'')+'</div><div class="grow" style="min-width:0"><div class="ellip" style="font-weight:700;font-size:16px">'+esc(it.name)+'</div><div class="small muted ellip">'+esc((it.artists||[]).map(a => a.name).join(", ") || (it.show && it.show.name) || "")+'</div><div class="xs muted ellip" style="margin-top:2px">'+ic(spDevIc(dev && dev.type),12)+' '+esc(spDevName(dev))+'</div></div></div>'+
+    (it.duration_ms ? '<div class="bar" style="margin:10px 0 0;--bc:#1ed760"><i style="width:'+clamp((st.progress_ms||0)/it.duration_ms*100,0,100)+'%"></i></div>' : '');
+  else b += '<div class="small muted">'+(SP.at ? "Inget spelas just nu." : "Hämtar från Spotify …")+'</div>';
+  if (dev || it) b += '<div class="row" style="margin-top:12px;justify-content:center"><div class="ctrl"><button type="button" class="cb" data-act="spdo" data-v="prev" aria-label="Föregående">'+ic("prev",16)+'</button><button type="button" class="cb main" data-act="spdo" data-v="toggle" aria-label="'+(pl?"Pausa":"Spela")+'">'+ic(pl?"pause":"play",20)+'</button><button type="button" class="cb" data-act="spdo" data-v="next" aria-label="Nästa">'+ic("next",16)+'</button></div></div>';
+  if (dev && dev.volume_percent != null && dev.supports_volume !== false){ const v = dev.volume_percent; b += '<div class="row" style="margin-top:4px"><span class="muted">'+ic("vol",17)+'</span><input type="range" id="spVol" min="0" max="100" value="'+v+'" style="--p:'+v+'%" data-sl="sp" aria-label="Volym Spotify"><span class="xs muted num" style="width:30px;text-align:right" id="spVolN">'+v+'</span></div>'; }
+  const devs = SP.devs.slice().sort((a,b) => (b.is_active - a.is_active) || a.name.localeCompare(b.name, "sv"));
+  b += '<div class="lbl">Spela i</div>'+(devs.length ? '<div class="chips" style="display:flex;flex-wrap:wrap;gap:6px">'+devs.map(d => '<button type="button" class="chip" data-act="spdev" data-id="'+esc(d.id)+'" data-name="'+esc(d.name)+'" aria-pressed="'+!!d.is_active+'" style="'+(d.is_active?"background:#1ed760;color:#06210f;border-color:#1ed760":"")+'">'+ic(spDevIc(d.type),13)+' '+esc(d.name)+'</button>').join("")+'</div>' : '<div class="xs muted">Ingen högtalare syns just nu.</div>')+
+    '<div class="xs muted" style="margin-top:6px">Saknas en Sonos-högtalare? Den dyker upp när den har spelat Spotify nyligen, till exempel efter en Sonos-favorit med Spotify.</div>';
+  b += '<div class="btnrow" style="margin-top:12px"><button type="button" class="btn pri" style="background:#1ed760;color:#06210f" data-act="spsheet">'+ic("play",14)+'Spellistor och sök</button>'+open+'</div>';
+  if (SP.err) b += '<div class="xs" style="color:var(--bad);margin-top:8px">'+esc(SP.err)+'</div>';
+  return card({title:"Spotify", ic:"music", c:"#1ed760", right:'<button type="button" class="xs muted" style="all:unset;cursor:pointer;font-size:12px;opacity:.7" data-act="splogout">Logga ut</button>'}, b);
+}
+function spRow(x, sub){
+  const img = ((x.album && x.album.images) || x.images || [])[(x.images && x.images.length > 1) ? x.images.length - 1 : 0];
+  return '<button type="button" class="li" data-act="spplay" data-uri="'+esc(x.uri)+'" data-name="'+esc(x.name)+'"><span style="width:40px;height:40px;border-radius:6px;overflow:hidden;flex:none;background:var(--line)">'+(img?'<img src="'+esc(img.url)+'" alt="" width="40" height="40" loading="lazy" style="width:40px;height:40px;object-fit:cover;display:block">':'')+'</span><span class="grow" style="min-width:0"><span class="ellip" style="display:block;font-weight:600">'+esc(x.name)+'</span><span class="xs muted ellip" style="display:block">'+esc(sub)+'</span></span></button>';
+}
+function spSheet(){
+  const dev = SP.st && SP.st.device || SP.devs.find(d => d.is_active);
+  let b = '<form data-form="spq" class="row" style="margin:12px 0"><input class="inp grow" id="spQ" type="search" placeholder="Sök låt, artist, album eller spellista" value="'+esc(SP.q)+'" autocomplete="off" aria-label="Sök i Spotify"><button type="submit" class="btn pri" style="background:#1ed760;color:#06210f">Sök</button></form>';
+  b += '<div class="xs muted" style="margin-bottom:8px">'+(dev ? 'Spelas i <b>'+esc(spDevName(dev))+'</b>. Byt högtalare på Spotify-kortet.' : 'Välj en högtalare på Spotify-kortet först.')+'</div>';
+  const R = SP.res;
+  if (R === "busy") b += skel(3);
+  else if (R && R.error) b += '<div class="small" style="color:var(--bad)">'+esc(R.error)+'</div>';
+  else if (R){
+    const sec = (t, arr, sub) => arr && arr.length ? '<div class="lbl">'+t+'</div><div class="list">'+arr.map(x => spRow(x, sub(x))).join("")+'</div>' : '';
+    const nn = a => (a && a.items || []).filter(Boolean);
+    b += sec("Låtar", nn(R.tracks), x => (x.artists||[]).map(a => a.name).join(", ")) + sec("Artister", nn(R.artists), () => "Artist, spelar populäraste låtarna") + sec("Album", nn(R.albums), x => (x.artists||[]).map(a => a.name).join(", ")) + sec("Spellistor", nn(R.playlists), x => (x.owner && x.owner.display_name) || "Spellista");
+    if (!nn(R.tracks).length && !nn(R.playlists).length && !nn(R.albums).length) b += '<div class="muted small">Inga träffar.</div>';
+  }
+  b += '<div class="lbl">Dina spellistor</div>'+(SP.pls == null ? skel(3) : SP.pls.length ? '<div class="list">'+SP.pls.map(x => spRow(x, ((x.tracks||x.items||{}).total != null ? (x.tracks||x.items).total+" låtar" : "Spellista"))).join("")+'</div>' : '<div class="muted small">Inga spellistor hittades.</div>');
+  return sheetFrame("Spotify", "Spellistor och sök", "", b);
+}
+
 async function playFav(id, label, btn){
   const to = FAV_TO.find(f => f.id === S.favTo) || FAV_TO[0];
   if (!S.mcp){ toast("Öppna appen i Claude med Homey kopplad."); return; }
@@ -2271,6 +2400,12 @@ document.addEventListener("click", e => {
   else if (a === "consreset"){ const k = b.dataset.k; /* two taps so a stray tap does not reset the counter */
     if (S.consArm === k){ S.consArm = null; clearTimeout(S.consT); runFlow(VACRESET[k], b.dataset.label+" är nollställd", b); invalidate("list_devices", 4000); renderSheet(); }
     else { S.consArm = k; clearTimeout(S.consT); S.consT = setTimeout(() => { S.consArm = null; renderSheet(); }, 4000); renderSheet(); } }
+  else if (a === "splogin"){ const c = $("#spCid"); if (c && c.value.trim()){ SP.cid = c.value.trim(); spLS.set("lt_sp_cid", SP.cid); } spLogin(); }
+  else if (a === "splogout") spLogout();
+  else if (a === "spdo") spDo(b.dataset.v, b);
+  else if (a === "spdev") spDo("dev", b, {device:b.dataset.id, name:b.dataset.name});
+  else if (a === "spplay") spDo("play", b, {uri:b.dataset.uri, name:b.dataset.name});
+  else if (a === "spsheet"){ S.sheet = {kind:"sp"}; renderSheet(); spPoll(true); if (!SP.pls) spApi("/me/playlists?limit=40").then(j => { SP.pls = (j && j.items || []).filter(Boolean); renderSheet(); }).catch(e => { SP.pls = []; toast(spErr(e)); renderSheet(); }); }
   else if (a === "match"){ S.sheet = {kind:"match", id:b.dataset.id, lg:b.dataset.lg}; S.mevf = "all"; renderSheet(); }
   else if (a === "mfetch"){ if (S.sheet && S.sheet.kind === "match") matchFetch(S.sheet.id, S.sheet.lg); }
   else if (a === "mevf"){ S.mevf = b.dataset.v; renderSheet(); }
@@ -2333,6 +2468,7 @@ function onSlide(e, fin){
   const id = el.dataset.id, v = Number(el.value), kind = el.dataset.sl;
   S.dragging = !fin;
   if (kind !== "temp") el.style.setProperty("--p", v+"%");
+  if (kind === "sp"){ const n = $("#spVolN"); if (n) n.textContent = v; if (fin){ spDo("vol", null, {v}); if (SP.st && SP.st.device) SP.st.device.volume_percent = v; render(); } return; }
   if (kind === "dim"){ document.querySelectorAll('[data-pct="'+id+'"]').forEach(x => x.textContent = v); queueCaps(id, {dim:v/100, onoff:true}, fin); }
   else if (kind === "vol"){ document.querySelectorAll('[data-pct="v'+id+'"]').forEach(x => x.textContent = v); queueCaps(id, {volume_set:v/100}, fin); }
   else if (kind === "temp"){ const d = S.byId[id], c = {onoff:true, light_temperature:v/100}; if (d && hasColor(d)) c.light_mode = "temperature"; const pv = $("#pv"); if (pv){ pv.style.background = tempCss(v/100); pv.textContent = ""; } queueCaps(id, c, fin); }
@@ -2341,6 +2477,7 @@ function onSlide(e, fin){
 document.addEventListener("input", e => { if (e.target.id === "sceneName") S.sceneName = e.target.value; onSlide(e, false); });
 document.addEventListener("submit", e => {
   e.preventDefault();
+  if (e.target.dataset.form === "spq"){ const q = $("#spQ"); spSearch(q ? q.value : ""); return; }
   if (e.target.dataset.form === "conn"){
     const c = {host:$("#cHost").value.trim(), key:$("#cKey").value.trim(), remote:$("#cRemote").value.trim()};
     if (!c.key || !(c.host || c.remote)){ toast("Fyll i en adress och API-nyckeln"); return; }
