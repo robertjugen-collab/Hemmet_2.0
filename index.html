@@ -202,6 +202,8 @@ input.warmth::-webkit-slider-thumb{margin-top:-4px}
 .mimg{display:block;width:100%;max-width:420px;height:auto;margin:-2px auto 8px;filter:drop-shadow(0 12px 14px rgba(0,0,0,.28))}
 .imgbtn{display:block;margin:0 auto;padding:0;background:none;border:0;cursor:pointer;border-radius:18px;-webkit-tap-highlight-color:transparent}.imgbtn:active .mimg{transform:scale(.97)}.imgbtn .mimg{transition:transform .15s}
 .tvrow{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 0 6px;margin-top:8px}.tvtile{all:unset;box-sizing:border-box;flex:0 0 116px;min-width:0;scroll-snap-align:start;cursor:pointer;display:flex;flex-direction:column;gap:2px}.tvtile:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:10px}.tvpo{display:block;aspect-ratio:2/3;border-radius:10px;overflow:hidden;background:linear-gradient(160deg,#2a3566,#141b3d);position:relative}.tvpo img{display:block;width:100%;height:100%;object-fit:cover}.tvph{position:absolute;inset:0;display:flex;align-items:flex-end;padding:8px;font-size:12px;font-weight:700;line-height:1.2;color:#e9edff;overflow:hidden}.tvn{font-size:13px;font-weight:600;margin-top:4px}
+.tvapps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}.tvapp{all:unset;box-sizing:border-box;cursor:pointer;text-align:center;font-size:13px;font-weight:700;padding:12px 4px;border-radius:12px;background:color-mix(in srgb,var(--ac) 30%,#151c3f);border:1px solid color-mix(in srgb,var(--ac) 55%,transparent);color:#fff;min-height:44px;display:flex;align-items:center;justify-content:center}.tvapp:focus-visible,.rk:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.tvapp.busy{opacity:.55}
+.remote{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center}.dpad{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,48px);gap:4px}.rk{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:4px;border-radius:12px;background:rgba(36,49,96,.6);border:1px solid var(--line);font-weight:700;font-size:14px;min-height:44px;color:var(--ink)}.rk:active{background:var(--accent);color:#04121c}.rk.busy{opacity:.55}.dpad .u{grid-area:1/2}.dpad .l{grid-area:2/1}.dpad .ok{grid-area:2/2;border-radius:50%;background:color-mix(in srgb,var(--accent) 35%,#151c3f)}.dpad .r{grid-area:2/3}.dpad .d{grid-area:3/2}.rside{display:flex;flex-direction:column;gap:6px}.rside .txt{padding:0 10px}.rside .v{flex:1;font-size:18px}.rk.on{color:var(--bad)}
 .camrow{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin-top:8px;padding-bottom:4px}.camrow figure{flex:0 0 100%;min-width:0;margin:0;scroll-snap-align:start}.camrow img{display:block;width:100%;height:auto;border-radius:14px;background:#0a1028}.camrow figcaption{font-size:13px;color:var(--muted);margin-top:6px}
 .htab .hrow{display:grid;grid-template-columns:26px 24px 40px 1fr 1fr 74px;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.06)}
 button.chip{border:0;font:inherit;font-size:13px;font-weight:600;cursor:pointer;min-height:40px}button.chip[aria-pressed=true]{background:var(--info);color:#06121f;box-shadow:none}
@@ -1541,6 +1543,8 @@ function tvDetSheet(){
     b += '<div class="lbl">Finns att se på</div>'+tvWhere(x.w, true);
     const ppl = (x.dir&&x.dir.length ? "Regi: "+x.dir.join(", ") : x.cr&&x.cr.length ? "Skapad av "+x.cr.join(", ") : "");
     if (ppl || (x.cast && x.cast.length)) b += '<div class="lbl">Medverkande</div><div class="small">'+(ppl?esc(ppl)+'<br>':'')+esc((x.cast||[]).join(", "))+'</div>';
+    const tvA = tvDev() && tvrForTitle(x.w);
+    if (tvA) b += '<button type="button" class="btn pri" style="width:100%;margin-top:14px" data-act="tvopen" data-id="'+tvA.id+'">'+ic("play",14)+'Öppna '+esc(tvA.n)+' på TV:n</button><div class="xs muted" style="margin-top:4px">Appen startar på TV:n. Sök sedan upp titeln där.</div>';
     b += '<div class="btnrow" style="margin-top:14px">'+(x.w && x.w.link ? '<a class="btn pri" href="'+esc(x.w.link)+'" target="_blank" rel="noopener">Var kan jag se den ↗</a>' : '')+(x.yt ? '<a class="btn" href="https://www.youtube.com/watch?v='+esc(x.yt)+'" target="_blank" rel="noopener">'+ic("play",14)+'Trailer ↗</a>' : '')+'</div>';
     b += '<div class="xs muted" style="margin-top:10px">Från TMDB och JustWatch. Appen använder TMDB:s API men är inte godkänd av TMDB.</div>';
   }
@@ -1563,6 +1567,46 @@ function tvProvSheet(){
   return sheetFrame("Våra tjänster", mine.length+" valda", "", b);
 }
 
+/* ---------- TV remote: the Xiaomi Google TV through Homey's Android TV app (Android TV Remote Service, no developer mode) ---------- */
+const TVR_APPS = [
+  {n:"SVT Play", id:"se.svt.android.svtplay", c:"#1f8f4e", re:/^SVT Play$/i},
+  {n:"TV4 Play", id:"se.tv4.tv4playtab", c:"#e8352d", re:/^TV4 Play$/i},
+  {n:"Netflix", id:"com.netflix.ninja", c:"#e50914", re:/^Netflix/i},
+  {n:"Max", id:"com.wbd.hbomax", c:"#2f2fd6", re:/^(HBO )?Max$/i},
+  {n:"Prime Video", id:"com.amazon.amazonvideo.livingroom", c:"#1399ff", re:/^Amazon Prime Video$/i},
+  {n:"Disney+", id:"com.disney.disneyplus", c:"#113ccf", re:/^Disney Plus$/i},
+  {n:"YouTube", id:"com.google.android.youtube.tv", c:"#ff0033"},
+  {n:"Spotify", id:"com.spotify.tv.android", c:"#1ed760"}
+];
+const tvDev = () => (S.devices||[]).find(d => d.type === "tv" && "current_application" in (d.state||{}));
+const tvrCard = (id, act) => "homey:device:"+id+":"+act;
+async function tvrApp(app, btn){
+  const d = tvDev(); if (!d || !S.mcp){ toast("Ingen TV hittades i Homey."); return; }
+  if (btn) btn.classList.add("busy"); buzz();
+  try {
+    if (!d.state.onoff) { try { await S.mcp.callTool(HOMEY, "set_devices_capabilities_values", {state:{[d.id]:{onoff:true}}}); } catch(e){} }
+    try { await S.mcp.callTool(HOMEY, "run_flow_card_action", {cardId:tvrCard(d.id, "open_application"), args:{app:{name:app.n, id:app.id}}}); }
+    catch(e){ await S.mcp.callTool(HOMEY, "run_flow_card_action", {cardId:tvrCard(d.id, "open_link"), args:{app_link:"market://launch?id="+app.id}}); }
+    toast("Öppnar "+app.n+" på TV:n"); invalidate("list_devices", 4000);
+  } catch(e){ toast(errText(e)); } finally { if (btn) btn.classList.remove("busy"); }
+}
+function tvrKey(cap, btn){ const d = tvDev(); if (!d) return; act("set_devices_capabilities_values", {state:{[d.id]:{[cap]:cap === "volume_mute" ? !d.state.volume_mute : true}}}, null, btn); }
+const tvrApps = () => TVR_APPS;
+/* the first of our services where a title is included, as an app on the TV */
+function tvrForTitle(w){ if (!w) return null; const mine = tvMine(), ids = (w.sub||[]).concat(w.free||[]).filter(id => mine.includes(id));
+  for (const id of ids){ const nm = tvProvName(id), a = TVR_APPS.find(x => x.re && x.re.test(nm)); if (a) return a; } return null; }
+function tvRemoteCard(){
+  const d = tvDev(); if (!d) return "";
+  const on = !!d.state.onoff, cur = d.state.current_application || "", k = (cap, ico, lbl, cls) => '<button type="button" class="rk'+(cls?" "+cls:"")+'" data-act="tvkey" data-cap="'+cap+'" aria-label="'+lbl+'">'+ico+'</button>';
+  const arr = d => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="transform:rotate('+d+'deg)"><path d="m7 14 5-5 5 5"/></svg>';
+  let b = '<div class="row" style="margin-bottom:10px"><div class="grow"><div style="font-weight:700">'+(on ? esc(cur.replace(/\s*\(system\)$/,"").replace(/^Android TV launcher$/,"Startskärmen") || "På") : "Avstängd")+'</div><div class="xs muted">'+(on?"Visas nu":"Tryck på en app för att starta TV:n")+'</div></div><button type="button" class="sw" role="switch" aria-checked="'+on+'" data-act="tvkey" data-cap="onoff" aria-label="TV:n på eller av"></button></div>';
+  b += '<div class="tvapps">'+tvrApps().map((a, i) => '<button type="button" class="tvapp" data-act="tvapp" data-i="'+i+'" style="--ac:'+a.c+'">'+esc(a.n)+'</button>').join("")+'</div>';
+  b += '<div class="remote"><div class="dpad">'+k("key_cursor_up", arr(0), "Upp", "u")+k("key_cursor_left", arr(-90), "Vänster", "l")+k("key_confirm", "OK", "OK", "ok")+k("key_cursor_right", arr(90), "Höger", "r")+k("key_cursor_down", arr(180), "Ner", "d")+'</div>'+
+    '<div class="rside">'+k("key_back", "Tillbaka", "Tillbaka", "txt")+k("key_home", ic("home",16)+" Hem", "Hem", "txt")+k("toggle_play", ic("play",15)+" / ❚❚", "Spela eller pausa", "txt")+
+    '<div class="row" style="gap:6px">'+k("volume_down", "−", "Sänk volymen", "v")+k("volume_mute", ic("vol",15), d.state.volume_mute ? "Slå på ljudet" : "Stäng av ljudet", "v"+(d.state.volume_mute?" on":""))+k("volume_up", "+", "Höj volymen", "v")+'</div></div></div>';
+  return card({title:d.name, ic:"cam", c:"#7c5cff"}, b);
+}
+
 function viewMedia(){
   if (!S.devices) return '<h1 class="vt">Media</h1>'+card({}, skel(4));
   const sp = S.devices.filter(d => d.type === "speaker" && Object.keys(d.state).length), pl = playing();
@@ -1581,7 +1625,7 @@ function viewMedia(){
   const favCard = card({title:"Sonos-favoriter", ic:"play"}, '<div class="xs muted" style="margin-bottom:6px">Spela i</div><div class="seg">'+FAV_TO.map(f => '<button type="button" data-act="favto" data-id="'+f.id+'" aria-pressed="'+(f.id===to.id)+'">'+f.name+'</button>').join("")+'</div><div class="lbl">Välj vad som ska spelas</div><div class="seg">'+[["r","Radio"],["l","Spellistor"]].map(x => '<button type="button" data-act="favtab" data-v="'+x[0]+'" aria-pressed="'+((S.favTab||"r")===x[0])+'">'+x[1]+' <span class="num" style="opacity:.6">'+FAVS.filter(f => f[2]===x[0]).length+'</span></button>').join("")+'</div><div class="favs" data-keep="favs'+(S.favTab||"r")+'">'+FAVS.filter(f => f[2]===(S.favTab||"r")).sort((a,b) => a[1].localeCompare(b[1],"sv")).map(f => '<button type="button" class="fav" data-act="fav" data-id="'+f[0]+'" data-label="'+esc(f[1])+'"><span class="fi">'+ic(f[2]==="r"?"vol":"music",15)+'</span><span class="grow ellip"><b>'+esc(f[1])+'</b></span></button>').join("")+'</div>');
   const spk = d => '<div class="spk"><div class="row"><div class="grow"><div style="font-weight:600" class="ellip">'+esc(d.name)+(isSonos(d)?"":' <span class="xs muted">· '+esc(zoneOf(d))+'</span>')+'</div><div class="xs muted ellip">'+(noCtl(d) ? "Vilar, eller app som inte kan styras" : idle(d) ? "Vilar" : esc(d.state.speaker_track)+(d.state.speaker_artist?" · "+esc(d.state.speaker_artist):""))+(isSonos(d)&&d.state.sonos_group&&d.state.sonos_group!==d.name?' · grupp '+esc(d.state.sonos_group):'')+'</div></div>'+ctrls(d,false)+'</div>'+volRow(d)+'</div>';
   const spotCard = spCard();
-  return '<h1 class="vt">Media</h1><div class="grid"><div class="stack">'+(SP.tok && SP.st && SP.st.item ? spotCard+now : now+spotCard)+favCard+'</div><div class="stack">'+tvCard()+
+  return '<h1 class="vt">Media</h1><div class="grid"><div class="stack">'+(SP.tok && SP.st && SP.st.item ? spotCard+now : now+spotCard)+favCard+'</div><div class="stack">'+tvRemoteCard()+tvCard()+
     card({title:"Sonos", ic:"vol"}, sonos.map(spk).join("")+'<div class="lbl">Grupper</div><div class="btnrow">'+SONOS_GROUP.map(g => '<button type="button" class="btn" data-act="flow" data-id="'+g.id+'" data-done="'+esc(g.label)+'">'+esc(g.label)+'</button>').join("")+'</div>')+'</div><div class="stack">'+
     card({title:"Chromecast och Google", ic:"music", c:"var(--info)", right:'<span class="xs muted num">'+cast.length+' st</span>'}, cast.sort((a,b)=>a.name.localeCompare(b.name,"sv")||a.id.localeCompare(b.id)).map(spk).join(""))+'</div></div>';
 }
@@ -2549,6 +2593,9 @@ document.addEventListener("click", e => {
   else if (a === "spdo") spDo(b.dataset.v, b);
   else if (a === "spdev") spDo("dev", b, {device:b.dataset.id, name:b.dataset.name});
   else if (a === "spplay") spDo("play", b, {uri:b.dataset.uri, name:b.dataset.name});
+  else if (a === "tvapp"){ const ap = tvrApps()[+b.dataset.i]; if (ap) tvrApp(ap, b); }
+  else if (a === "tvopen"){ const ap = TVR_APPS.find(x => x.id === b.dataset.id); if (ap) tvrApp(ap, b); }
+  else if (a === "tvkey"){ const c = b.dataset.cap, d = tvDev(); if (!d) return; if (c === "toggle_play") act("run_flow_card_action", {cardId:tvrCard(d.id, "toggle_playing")}, null, b); else if (c === "onoff") act("set_devices_capabilities_values", {state:{[d.id]:{onoff:!d.state.onoff}}}, d.state.onoff ? "Stänger av TV:n" : "Startar TV:n", b); else tvrKey(c, b); }
   else if (a === "tvdet"){ const k = b.dataset.t+b.dataset.id, d = tvData(), pool = [].concat(tvRowItems()||[], (d.search&&d.search.items)||[]); S.sheet = {kind:"tv", t:b.dataset.t, id:b.dataset.id, base:pool.find(x => x.t+x.id === k) || {}}; renderSheet(); if (!TV.det[k]) tvReq({op:"detail", t:b.dataset.t, id:+b.dataset.id}); }
   else if (a === "tvsearch"){ S.sheet = {kind:"tvs"}; renderSheet(); setTimeout(() => { const q = $("#tvQ"); if (q) q.focus(); }, 60); }
   else if (a === "tvprov"){ S.sheet = {kind:"tvp"}; TV.draft = tvMine().slice(); renderSheet(); }
