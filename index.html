@@ -610,7 +610,7 @@ async function boot(){
       const p = parseLoose(ev.result.payload), arr = Array.isArray(p) ? p : (p && p.devices) || null;
       if (arr){ if (S.dragging || Date.now() < S.holdUntil) { S.pendingDevs = arr; } else indexDevices(arr); S.devAt = (ev.result.cache && ev.result.cache.storedAt) || Date.now(); delete S.err.dev; }
     } else S.err.dev = ev.error;
-    render();
+    render(); if (S.sheet && /^(vac|mower|car)$/.test(S.sheet.kind)) renderSheet();
   }, {refetchInterval:60000, cache:{staleTime:45000, gcTime:600000}});
   mcp.watchTool(HOMEY, "list_variables", {}, ev => {
     if (ev.type === "data"){
@@ -1584,7 +1584,10 @@ async function playFav(id, label, btn){
 
 /* ---------- machines ---------- */
 function chargeText(z){ const kw = (z.measure_power||0)/1000; if (kw > .1) return "Laddar "+f1(kw)+" kW"; if (!z["alarm_generic.car_connected"]) return "Inte inkopplad"; return ({"Charging finished":"Färdigladdad","Connecting to car":"Ansluter","Waiting":"Väntar på laddning"})[z.charge_mode] || "Inkopplad"; }
-function vacText(v){ return v.is_cleaning ? "Städar" : v.pause_clean ? "Pausad" : v.dock ? (v.battery_charging_state==="charging"?"Laddar i dockan":"I dockan") : "Ute på golvet"; }
+/* the robot reports pause_clean only briefly, so a robot standing still on the floor counts as paused; a press shows its result right away */
+function vacRun(v){ const pd = S.vacPend && Date.now() < S.vacPend.until ? S.vacPend : null; return pd ? pd.paused === false && !pd.docking : !!v.is_cleaning; }
+function vacPaused(v){ const p = S.vacPend && Date.now() < S.vacPend.until ? S.vacPend.paused : null; if (p != null) return p; return !!v.pause_clean || (!v.is_cleaning && !v.dock); }
+function vacText(v){ const pd = S.vacPend && Date.now() < S.vacPend.until ? S.vacPend : null; if (pd && pd.docking && !v.dock) return "Åker till dockan"; return vacRun(v) && !v.is_cleaning ? "Startar igen" : vacPaused(v) ? (v.pause_clean || (pd && pd.paused) ? "Pausad" : "Pausad eller på väg hem") : v.is_cleaning ? "Städar" : v.dock ? (v.battery_charging_state==="charging"?"Laddar i dockan":"I dockan") : "Ute på golvet"; }
 const MOW = {mowing:"Klipper", working:"Klipper", paused:"Pausad", pause:"Pausad", charging:"Laddar", docked:"I dockan", idle:"Står still", standby:"Står still", returning:"På väg hem", going_home:"På väg hem", error:"Fel", stuck:"Har fastnat", offline:"Offline", sleeping:"Vilar", ready:"Redo"};
 function mowText(v){ if (v==null||v==="") return null; const k = String(v).toLowerCase().replace(/\s+/g,"_"); return MOW[k] || String(v).replace(/_/g," ").replace(/^./,c=>c.toUpperCase()); }
 const mins = v => v==null||isNaN(v) ? "–" : v>=60 ? Math.floor(v/60)+" h "+Math.round(v%60)+" min" : Math.round(v)+" min";
@@ -1611,7 +1614,7 @@ function vacCard(){
     '<div class="btnrow" style="margin-top:14px"><button type="button" class="btn pri" data-act="flow" data-id="'+VACF.all+'" data-done="Dammsuger hela huset">'+ic("play",14)+'Hela huset</button></div>'+
     '<div class="btnrow" style="margin-top:8px">'+[["kök","Köket"],["vardagsrummet","Vardagsrummet"],["hallen","Hallen"]].map(r => '<button type="button" class="btn" data-act="vacroom" data-r="'+r[0]+'">'+r[1]+'</button>').join("")+'<button type="button" class="btn" data-act="vacsheet">Fler rum</button></div>'+
     '<div class="xs muted" style="margin-top:6px">Välj rum, läge och sugkraft innan städningen startar.</div>'+
-    '<div class="btnrow" style="margin-top:8px">'+(v.pause_clean?'<button type="button" class="btn" data-act="flow" data-id="'+VACF.resume+'" data-done="Fortsätter">Fortsätt</button>':'<button type="button" class="btn" data-act="flow" data-id="'+VACF.pause+'" data-done="Pausad">Pausa</button>')+'<button type="button" class="btn" data-act="flow" data-id="'+VACF.dock+'" data-done="Åker till dockan">Till dockan</button><button type="button" class="btn" data-act="press" data-id="'+DEV.vac+'" data-cap="locate">Hitta</button></div>'+
+    '<div class="btnrow" style="margin-top:8px">'+(vacPaused(v)?'<button type="button" class="btn pri" data-act="flow" data-id="'+VACF.resume+'" data-done="Fortsätter städa">'+ic("play",14)+'Fortsätt</button>':vacRun(v)?'<button type="button" class="btn" data-act="flow" data-id="'+VACF.pause+'" data-done="Pausad">'+ic("pause",14)+'Pausa</button>':'')+'<button type="button" class="btn" data-act="flow" data-id="'+VACF.dock+'" data-done="Åker till dockan">Till dockan</button><button type="button" class="btn" data-act="press" data-id="'+DEV.vac+'" data-cap="locate">Hitta</button></div>'+
     '<div class="xs muted" style="margin-top:10px">'+(v.mop_attached?"Mopp monterad":"Ingen mopp")+(v.water_box_attached?" · vattentank på plats":"")+'</div>');
 }
 /* big pop-up for the vacuum: everything the card has plus suction, mode and maintenance */
@@ -1659,7 +1662,7 @@ function vacSheet(d){
     '<div class="bar" style="margin-top:10px;--bc:'+((v.measure_battery||0)<20?"var(--bad)":"var(--info)")+'"><i style="width:'+clamp(v.measure_battery||0,0,100)+'%"></i></div>'+
     (notes.length?'<div class="note" style="color:var(--warn)">'+notes.join(" · ")+'</div>':'')+
     '<div class="lbl">Städa</div><div class="btnrow">'+fb(VACF.all,"Hela huset","Dammsuger hela huset",1,"play")+'</div>'+
-    '<div class="btnrow" style="margin-top:8px">'+(v.pause_clean?fb(VACF.resume,"Fortsätt","Fortsätter"):fb(VACF.pause,"Pausa","Pausad"))+fb(VACF.dock,"Till dockan","Åker till dockan")+'<button type="button" class="btn" data-act="press" data-id="'+d.id+'" data-cap="locate">Hitta</button></div>'+
+    '<div class="btnrow" style="margin-top:8px">'+(vacPaused(v)?fb(VACF.resume,"Fortsätt","Fortsätter städa",1,"play"):vacRun(v)?fb(VACF.pause,"Pausa","Pausad",0,"pause"):"")+fb(VACF.dock,"Till dockan","Åker till dockan")+'<button type="button" class="btn" data-act="press" data-id="'+d.id+'" data-cap="locate">Hitta</button></div>'+
     zoneBlock(v)+
     '<div class="lbl">Inställningar för hela huset</div><div class="xs muted" style="margin-bottom:6px">Sugkraft</div>'+seg("suction_power",[["101","Tyst"],["102","Balans"],["103","Turbo"],["104","Max"]])+
     '<div class="xs muted" style="margin:10px 0 6px">Läge</div>'+seg("clean_mode",[["0","Dammsug"],["1","Dammsug + mopp"],["2","Mopp"]])+
@@ -2387,7 +2390,8 @@ document.addEventListener("click", e => {
   else if (a === "cfg-close"){ S.showCfg = false; render(); }
   else if (a === "cfg-clear"){ try { localStorage.removeItem(CFG_KEY); } catch(_){} location.reload(); }
   else if (a === "refresh") refreshAll(b);
-  else if (a === "flow") runFlow(id, b.dataset.done || "Startat", b, b.dataset.type);
+  else if (a === "flow"){ runFlow(id, b.dataset.done || "Startat", b, b.dataset.type);
+    if (id === VACF.pause || id === VACF.resume || id === VACF.dock){ S.vacPend = {paused: id === VACF.pause, docking: id === VACF.dock, until: Date.now() + (id === VACF.dock ? 600000 : 90000)}; setTimeout(() => { render(); if (S.sheet && S.sheet.kind === "vac") renderSheet(); }, 50); [4000, 15000, 45000].forEach(ms => invalidate("list_devices", ms)); } }
   else if (a === "mood") act("set_mood", {moodId:id}, "Ljusscenen är på", b);
   else if (a === "scene") applyScene(id, b);
   else if (a === "toggle"){ const cap = b.dataset.cap; setCaps({[id]:{[cap]:!st(id,cap)}}); }
