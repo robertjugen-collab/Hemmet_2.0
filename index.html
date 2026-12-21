@@ -201,6 +201,7 @@ input.warmth::-webkit-slider-thumb{margin-top:-4px}
 /* machines */
 .mimg{display:block;width:100%;max-width:420px;height:auto;margin:-2px auto 8px;filter:drop-shadow(0 12px 14px rgba(0,0,0,.28))}
 .imgbtn{display:block;margin:0 auto;padding:0;background:none;border:0;cursor:pointer;border-radius:18px;-webkit-tap-highlight-color:transparent}.imgbtn:active .mimg{transform:scale(.97)}.imgbtn .mimg{transition:transform .15s}
+.tvrow{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 0 6px;margin-top:8px}.tvtile{all:unset;box-sizing:border-box;flex:0 0 116px;min-width:0;scroll-snap-align:start;cursor:pointer;display:flex;flex-direction:column;gap:2px}.tvtile:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:10px}.tvpo{display:block;aspect-ratio:2/3;border-radius:10px;overflow:hidden;background:linear-gradient(160deg,#2a3566,#141b3d);position:relative}.tvpo img{display:block;width:100%;height:100%;object-fit:cover}.tvph{position:absolute;inset:0;display:flex;align-items:flex-end;padding:8px;font-size:12px;font-weight:700;line-height:1.2;color:#e9edff;overflow:hidden}.tvn{font-size:13px;font-weight:600;margin-top:4px}
 .camrow{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin-top:8px;padding-bottom:4px}.camrow figure{flex:0 0 100%;min-width:0;margin:0;scroll-snap-align:start}.camrow img{display:block;width:100%;height:auto;border-radius:14px;background:#0a1028}.camrow figcaption{font-size:13px;color:var(--muted);margin-top:6px}
 .htab .hrow{display:grid;grid-template-columns:26px 24px 40px 1fr 1fr 74px;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.06)}
 button.chip{border:0;font:inherit;font-size:13px;font-weight:600;cursor:pointer;min-height:40px}button.chip[aria-pressed=true]{background:var(--info);color:#06121f;box-shadow:none}
@@ -378,6 +379,7 @@ const DEV = {
   smhi:"5335d859-42a1-404c-9973-fa740bfc5e63", ute:"8f82ef0f-1c3e-4d52-b5a6-042189925bec"
 };
 const VAR = {
+  tvReq:"b79018c6-6e56-468e-a829-d21d06a7ab65", tvData:"0f557521-c5cb-488a-9357-7b177610cd09",
   julDay:"26de079a-5d0f-4000-88fb-49681ff29782",
   jul:"94f2fdc4-ce0b-4c8a-b9d6-6f44380a5618",
   pist:"174e3263-2aab-4d48-9fbc-31fdbfd714c9",
@@ -390,7 +392,7 @@ const VAR = {
 const CAM_RESORTS = ["Kläppen","Romme Alpin","Kungsberget"], CAM_FLOW = "08329429-9d0a-4e9e-961d-2a128094ce5d";
 /* our place names -> OnTheSnow slugs for the piste snow reports (flow "App: Pistsnö skidorter") */
 const PIST_SLUG = {"Riksgränsen":"riksgransen","Björkliden":"bjoerkliden","Dundret":"dundret","Kåbdalis":"kaebdalis","Hemavan":"hemavan","Kittelfjäll":"kittelfjall","Åre":"are","Storlien":"storlien","Bydalsfjällen":"bydalsfjallen","Ramundberget":"ramundberget","Funäsdalen":"funasdalsberget","Tänndalen":"tanndalen-hamrafjallet","Vemdalsskalet":"vemdalen","Klövsjö":"vemdalen","Lofsdalen":"lofsdalen","Idre Fjäll":"idre-fjall","Järvsö":"jarvsobacken","Stöten":"stoeten-in-salen","Lindvallen":"lindvallen-hoegfjallet","Kläppen":"klappen-ski-resort","Orsa Grönklitt":"orsa-groenklitt","Kungsberget":"kungsberget","Branäs":"branas","Romme Alpin":"romme-alpin","Säfsen":"safsen","Isaberg":"isaberg"};
-const FLOW = {match:"cafd27c3-dd5c-45ff-8d1c-a9b171336f8b", deep:"f7365330-4461-41dc-b61e-a57718a7f884", wx:"c38fbeea-d4b4-4e66-a937-d9a187e26d26", snow:"23b8c4c1-b04d-4755-9f95-9e92cacf2d42", ham:"c60a1dcc-6fb1-49bf-bec7-1f3c9d70c873", swe:"3887a9be-89be-4d8f-8e8a-90f33fa164ce", sweTab:"cbd0676e-2c6d-4837-8cd1-b4c074b404e2", local:"c3a3d42c-4a2f-4298-8c6b-e1dd4283ded2"};
+const FLOW = {tv:"ee77e92a-6067-4d90-aaa2-a6b40f68f6b1", match:"cafd27c3-dd5c-45ff-8d1c-a9b171336f8b", deep:"f7365330-4461-41dc-b61e-a57718a7f884", wx:"c38fbeea-d4b4-4e66-a937-d9a187e26d26", snow:"23b8c4c1-b04d-4755-9f95-9e92cacf2d42", ham:"c60a1dcc-6fb1-49bf-bec7-1f3c9d70c873", swe:"3887a9be-89be-4d8f-8e8a-90f33fa164ce", sweTab:"cbd0676e-2c6d-4837-8cd1-b4c074b404e2", local:"c3a3d42c-4a2f-4298-8c6b-e1dd4283ded2"};
 const QUICK = [
   {label:"God morgon", act:"morning", ic:"sun", c:"var(--lamp)"},
   {label:"Kom hem", flow:"dacace76-5b40-4ab6-a28a-f761d5dcc206", ic:"home", c:"var(--accent)"},
@@ -432,6 +434,7 @@ const wdFmt = new Intl.DateTimeFormat("sv-SE",{weekday:"short",timeZone:"UTC"});
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
 const todayStr = () => new Date().toLocaleDateString("sv-SE",{timeZone:TZ});
 const P = {
+  search:'<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
   home:'<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.8V20h13V9.8"/>',
   bulb:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',
   therm:'<path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/>',
@@ -618,7 +621,8 @@ async function boot(){
       if (arr){ S.vars = {}; arr.forEach(v => S.vars[v.id] = v); S.varsAt = (ev.result.cache && ev.result.cache.storedAt) || Date.now(); delete S.err.vars;
         const cj = getVarJSON(VAR.camImg); if (cj && cj.name){ S.camCache = S.camCache || {}; S.camCache[cj.name] = cj; if (S.camReq === cj.name && Date.parse(cj.at) >= S.camReqAt - 5000) S.camReq = null; } }
     } else S.err.vars = ev.error;
-    render(); if (S.sheet && /^(ski|bus|wx|el)$/.test(S.sheet.kind)) renderSheet();
+    try { tvTick(); } catch(e){}
+    render(); if (S.sheet && /^(ski|bus|wx|el|tv|tvs|tvp)$/.test(S.sheet.kind)) renderSheet();
   }, {refetchInterval:300000, cache:{staleTime:240000, gcTime:3600000}});
   try { mcp.watchTool(GCAL, "list_events", {orderBy:"startTime", pageSize:12}, ev => {
     if (ev.type === "data"){ const p = parseLoose(ev.result.payload)||{}; S.cal = p.events || p.items || (Array.isArray(p)?p:[]); delete S.err.cal; } else S.err.cal = ev.error;
@@ -1039,6 +1043,9 @@ function renderSheetBody(){
   const host = $("#sheetHost");
   if (!S.sheet){ host.innerHTML = ""; return; }
   if (S.sheet.kind === "el"){ host.innerHTML = elSheet(S.sheet.k); bindSheetDrag(); return; }
+  if (S.sheet.kind === "tv"){ host.innerHTML = tvDetSheet(); bindSheetDrag(); return; }
+  if (S.sheet.kind === "tvs"){ host.innerHTML = tvSearchSheet(); bindSheetDrag(); return; }
+  if (S.sheet.kind === "tvp"){ host.innerHTML = tvProvSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "sp"){ host.innerHTML = spSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "match"){ host.innerHTML = matchSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "lmatch"){ host.innerHTML = lmatchSheet(); bindSheetDrag(); return; }
@@ -1444,6 +1451,118 @@ function ctrls(d, big){
     '<button type="button" class="cb'+(big?" main":"")+'" data-act="toggle" data-id="'+d.id+'" data-cap="speaker_playing" aria-label="'+(pl?"Pausa":"Spela")+' '+esc(d.name)+'">'+ic(pl?"pause":"play",big?20:16)+'</button>'+
     (big?'<button type="button" class="cb" data-act="press" data-id="'+d.id+'" data-cap="speaker_next" aria-label="Nästa">'+ic("next",16)+'</button>':'')+'</div>';
 }
+
+/* ---------- Film & serier: what is on our streaming services in Sweden, from TMDB (provider data from JustWatch).
+   Homey does the fetching ("App: Film & serier"), so the TMDB key stays in Homey. Posters show in the web version; Claude's frame blocks outside images. ---------- */
+const TV_DEF = [/^SVT Play$/i, /^TV4 Play$/i, /^Netflix$/i, /^(HBO )?Max$/i, /^Amazon Prime Video$/i, /^Disney Plus$/i];
+const tvLS = {get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }};
+const TV = {busy:null, at:0, sel: tvLS.get("lt_tv_sel", "all"), det: {}};
+const tvImgs = () => !!S.local;
+const tvData = () => getVarJSON(VAR.tvData) || {};
+const tvProvs = () => tvData().provs || [];
+const tvProvName = id => (tvProvs().find(p => p.id === id) || {}).n || "";
+function tvMine(){
+  const saved = tvLS.get("lt_tv_prov", null); if (saved && saved.length) return saved;
+  const pv = tvProvs(); return TV_DEF.map(re => (pv.find(p => re.test(p.n)) || {}).id).filter(Boolean);
+}
+async function tvReq(o){
+  if (!S.mcp){ toast("Öppna appen med Homey kopplad."); return; }
+  TV.busy = o.op; TV.at = Date.now(); TV.want = o;
+  try {
+    await setVar(VAR.tvReq, JSON.stringify(Object.assign({}, o, {at:TV.at})));
+    await S.mcp.callTool(HOMEY, "start_flow", {flowId:FLOW.tv, flowType:"advanced"});
+    [2500, 5000, 9000, 15000, 25000].forEach(ms => invalidate("list_variables", ms));
+  } catch(e){ TV.busy = null; toast(errText(e)); }
+  tvRedraw();
+}
+function tvRedraw(){ if (S.view === "media") render(); if (S.sheet && /^tv/.test(S.sheet.kind)) renderSheet(); }
+/* called after every variable refresh: clears the busy flag once Homey has answered, and keeps the front row fresh */
+function tvTick(){
+  const d = tvData();
+  if (TV.busy){ const part = TV.busy === "home" ? d.home : TV.busy === "search" ? d.search : TV.busy === "detail" ? d.detail : null;
+    if ((part && Date.parse(part.at) >= TV.at - 3000) || (d.errAt && Date.parse(d.errAt) >= TV.at - 3000) || (TV.busy === "provs" && d.provs) || Date.now() - TV.at > 40000) TV.busy = null; }
+  if (d.detail && d.detail.id) TV.det[d.detail.t+d.detail.id] = d.detail;
+  if (!S.mcp || TV.busy || S.view !== "media" || (d.err && /nyckel/i.test(d.err))) return;
+  if (!d.provs){ if (Date.now() - (TV.lastAuto||0) > 60000){ TV.lastAuto = Date.now(); tvReq({op:"provs"}); } return; }
+  const mine = tvMine(), h = d.home;
+  const stale = !h || Date.now() - Date.parse(h.at) > 6*3600000 || mine.join() !== (h.prov||[]).join();
+  if (stale && mine.length && Date.now() - (TV.lastAuto||0) > 60000){ TV.lastAuto = Date.now(); tvReq({op:"home", prov:mine}); }
+}
+const tvPoster = (x, w) => tvImgs() && x.p ? '<img src="https://image.tmdb.org/t/p/w'+(w||185)+esc(x.p)+'" alt="" loading="lazy">' : '<span class="tvph">'+esc(x.n)+'</span>';
+function tvTile(x){ return '<button type="button" class="tvtile" data-act="tvdet" data-id="'+x.id+'" data-t="'+x.t+'" aria-label="'+esc(x.n)+'"><span class="tvpo">'+tvPoster(x)+'</span><span class="tvn ellip">'+esc(x.n)+'</span><span class="xs muted">'+(x.t==="tv"?"Serie":"Film")+(x.y?" · "+esc(x.y):"")+(x.v?" · ★ "+String(x.v).replace(".",","):"")+'</span></button>'; }
+function tvRowItems(){
+  const h = tvData().home; if (!h || !h.rows) return null;
+  if (TV.sel !== "all" && h.rows[TV.sel]) return h.rows[TV.sel];
+  const seen = {}, all = []; Object.keys(h.rows).forEach(k => h.rows[k].forEach((x, i) => { const key = x.t+x.id; if (!seen[key]){ seen[key] = 1; all.push(Object.assign({rk:i}, x)); } }));
+  return all.sort((a,b) => (a.rk - b.rk) || (b.pop - a.pop)).slice(0, 24);
+}
+function tvCard(){
+  if (Date.now() - (TV.tk||0) > 20000){ TV.tk = Date.now(); setTimeout(tvTick, 0); }
+  const d = tvData(), mine = tvMine(), keyMiss = d.err && /nyckel/i.test(d.err);
+  let b;
+  if (keyMiss) b = '<div class="small muted">Visar vad som är populärt på era streamingtjänster och var en film eller serie finns att se.</div><ol class="small" style="margin:10px 0 0;padding-left:20px;line-height:1.6"><li>Skapa ett gratis konto på themoviedb.org och hämta en API-nyckel under Inställningar → API.</li><li>Klistra in nyckeln i Homey-variabeln <b>App TMDB-nyckel</b>, inte här i appen.</li><li>Tryck på Hämta.</li></ol><div class="btnrow" style="margin-top:12px"><a class="btn" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">TMDB ↗</a><button type="button" class="btn pri" data-act="tvhome">Hämta</button></div>';
+  else {
+    const items = tvRowItems(), names = mine.map(id => [id, tvProvName(id)]).filter(x => x[1]);
+    b = '<div class="chips" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px">'+[["all","Alla"]].concat(names).map(x => '<button type="button" class="chip" data-act="tvsel" data-id="'+x[0]+'" aria-pressed="'+(String(TV.sel)===String(x[0]))+'" style="flex:none'+(String(TV.sel)===String(x[0])?";background:var(--accent);color:#04121c;border-color:var(--accent)":"")+'">'+esc(x[1])+'</button>').join("")+'</div>';
+    b += items ? (items.length ? '<div class="tvrow">'+items.map(tvTile).join("")+'</div>' : '<div class="muted small" style="padding:10px 0">Inget hittades för den tjänsten.</div>') : '<div class="tvrow">'+'<span class="tvtile"><span class="tvpo sk"></span></span>'.repeat(4)+'</div>';
+    b += '<div class="btnrow" style="margin-top:10px"><button type="button" class="btn pri" data-act="tvsearch">'+ic("search",14)+'Sök film eller serie</button><button type="button" class="btn" data-act="tvprov">Våra tjänster</button></div>';
+    if (d.err) b += '<div class="xs" style="color:var(--bad);margin-top:8px">'+esc(d.err)+'</div>';
+  }
+  b += '<div class="xs muted" style="margin-top:10px">'+(TV.busy?"Hämtar via Homey …":"Populärt just nu i Sverige. Data från TMDB och JustWatch.")+'</div>';
+  return card({title:"Film & serier", ic:"cam", c:"#e5484d"}, b);
+}
+function tvWhere(w, big){
+  if (!w) return '<div class="xs muted">Okänt var den finns.</div>';
+  const mine = tvMine(), nm = id => tvProvName(id) || ("Tjänst "+id);
+  const sub = (w.sub||[]).concat(w.free||[]), my = sub.filter(id => mine.includes(id)), oth = sub.filter(id => !mine.includes(id)), buy = Array.from(new Set((w.rent||[]).concat(w.buy||[])));
+  if (!big) return my.length ? '<span class="xs" style="color:var(--ok)">På '+esc(my.map(nm).join(", "))+'</span>' : oth.length ? '<span class="xs muted">På '+esc(oth.slice(0,3).map(nm).join(", "))+'</span>' : buy.length ? '<span class="xs muted">Bara att hyra eller köpa</span>' : '<span class="xs muted">Inte på någon tjänst i Sverige</span>';
+  const pills = (a, cls) => a.map(id => '<span class="pill'+(cls?" "+cls:"")+'" style="margin:0 6px 6px 0;display:inline-block">'+esc(nm(id))+'</span>').join("");
+  let h = '';
+  if (my.length) h += '<div class="xs muted" style="margin-bottom:4px">På era tjänster</div>'+pills(my, "ok");
+  if (oth.length) h += '<div class="xs muted" style="margin:6px 0 4px">Andra tjänster</div>'+pills(oth);
+  if (buy.length) h += '<div class="xs muted" style="margin:6px 0 4px">Hyra eller köpa</div>'+pills(buy.slice(0,6));
+  return h || '<div class="small muted">Finns inte på någon tjänst i Sverige just nu.</div>';
+}
+function tvDetSheet(){
+  const k = S.sheet.t+S.sheet.id, x = TV.det[k], base = S.sheet.base || {};
+  const it = x || base;
+  if (!x && !TV.busy && S.mcp && TV.want && !(TV.want.op === "detail" && TV.want.t+TV.want.id === k)) setTimeout(() => tvReq({op:"detail", t:S.sheet.t, id:+S.sheet.id}), 0);
+  let b = '<div class="row" style="align-items:flex-start;gap:14px;margin:12px 0"><span class="tvpo" style="width:110px;flex:none">'+tvPoster(it, 342)+'</span><div class="grow" style="min-width:0"><div class="small muted">'+(S.sheet.t==="tv"?"Serie":"Film")+(it.y?" · "+esc(it.y):"")+(it.v?" · ★ "+String(it.v).replace(".",",")+" av 10":"")+'</div>';
+  if (x){
+    b += (x.g && x.g.length ? '<div class="small" style="margin-top:4px">'+esc(x.g.join(", "))+'</div>' : '')+
+      '<div class="xs muted" style="margin-top:4px">'+[x.rt ? x.rt+" min"+(S.sheet.t==="tv"?" per avsnitt":"") : "", x.s ? x.s+" säsong"+(x.s>1?"er":"")+(x.e?", "+x.e+" avsnitt":"") : "", x.st === "Returning Series" ? "Pågående" : x.st === "Ended" ? "Avslutad" : ""].filter(Boolean).map(esc).join(" · ")+'</div>'+
+      (x.next ? '<div class="xs" style="margin-top:4px;color:var(--ok)">Nästa avsnitt '+esc(dShort.format(Date.parse(x.next.d+"T12:00:00")))+' (S'+x.next.s+'E'+x.next.e+')</div>' : '');
+  }
+  b += '</div></div>';
+  if (!x) b += TV.busy ? '<div class="muted small">Hämtar mer om titeln via Homey …</div>'+skel(3) : '<div class="muted small">Kunde inte hämta mer just nu.</div>';
+  else {
+    if (x.tag) b += '<div class="small" style="font-style:italic;margin-bottom:6px">'+esc(x.tag)+'</div>';
+    b += '<p class="small" style="margin:0 0 10px;line-height:1.55">'+esc(x.o || "Ingen beskrivning på svenska.")+'</p>';
+    b += '<div class="lbl">Finns att se på</div>'+tvWhere(x.w, true);
+    const ppl = (x.dir&&x.dir.length ? "Regi: "+x.dir.join(", ") : x.cr&&x.cr.length ? "Skapad av "+x.cr.join(", ") : "");
+    if (ppl || (x.cast && x.cast.length)) b += '<div class="lbl">Medverkande</div><div class="small">'+(ppl?esc(ppl)+'<br>':'')+esc((x.cast||[]).join(", "))+'</div>';
+    b += '<div class="btnrow" style="margin-top:14px">'+(x.w && x.w.link ? '<a class="btn pri" href="'+esc(x.w.link)+'" target="_blank" rel="noopener">Var kan jag se den ↗</a>' : '')+(x.yt ? '<a class="btn" href="https://www.youtube.com/watch?v='+esc(x.yt)+'" target="_blank" rel="noopener">'+ic("play",14)+'Trailer ↗</a>' : '')+'</div>';
+    b += '<div class="xs muted" style="margin-top:10px">Från TMDB och JustWatch. Appen använder TMDB:s API men är inte godkänd av TMDB.</div>';
+  }
+  return sheetFrame(it.n || "Film eller serie", S.sheet.t === "tv" ? "Serie" : "Film", "", b);
+}
+function tvSearchSheet(){
+  const s = tvData().search, busy = TV.busy === "search";
+  let b = '<form data-form="tvq" class="row" style="margin:12px 0"><input class="inp grow" id="tvQ" type="search" placeholder="Titel, till exempel Bron" value="'+esc(TV.q || (s && s.q) || "")+'" autocomplete="off" aria-label="Sök film eller serie"><button type="submit" class="btn pri">Sök</button></form>';
+  if (busy) b += '<div class="muted small">Söker via Homey …</div>'+skel(3);
+  else if (s && s.items){
+    b += s.items.length ? '<div class="list">'+s.items.map(x => '<button type="button" class="li" data-act="tvdet" data-id="'+x.id+'" data-t="'+x.t+'"><span class="tvpo" style="width:42px;flex:none">'+tvPoster(x, 92)+'</span><span class="grow" style="min-width:0"><span class="ellip" style="display:block;font-weight:600">'+esc(x.n)+'</span><span class="xs muted" style="display:block">'+(x.t==="tv"?"Serie":"Film")+(x.y?" · "+esc(x.y):"")+'</span>'+tvWhere(x.w)+'</span></button>').join("")+'</div>' : '<div class="muted small">Inga träffar på "'+esc(s.q)+'".</div>';
+  } else b += '<div class="muted small">Sök på en titel så ser du om den finns på era tjänster.</div>';
+  return sheetFrame("Sök film eller serie", "På svenska streamingtjänster", "", b);
+}
+function tvProvSheet(){
+  const mine = tvMine(), pv = tvProvs();
+  let b = '<div class="small muted" style="margin:10px 0">Välj de tjänster ni har. De styr raden på Media-sidan och markeras grönt i sökningen.</div>';
+  b += pv.length ? '<div class="chips" style="display:flex;flex-wrap:wrap;gap:6px">'+pv.slice(0, 45).map(p => { const on = mine.includes(p.id); return '<button type="button" class="chip" data-act="tvptog" data-id="'+p.id+'" aria-pressed="'+on+'" style="'+(on?"background:var(--ok);color:#06210f;border-color:var(--ok)":"")+'">'+esc(p.n)+'</button>'; }).join("")+'</div>' : skel(3);
+  b += '<div class="btnrow" style="margin-top:14px"><button type="button" class="btn pri" data-act="tvpsave">Klar</button></div>';
+  return sheetFrame("Våra tjänster", mine.length+" valda", "", b);
+}
+
 function viewMedia(){
   if (!S.devices) return '<h1 class="vt">Media</h1>'+card({}, skel(4));
   const sp = S.devices.filter(d => d.type === "speaker" && Object.keys(d.state).length), pl = playing();
@@ -1462,7 +1581,7 @@ function viewMedia(){
   const favCard = card({title:"Sonos-favoriter", ic:"play"}, '<div class="xs muted" style="margin-bottom:6px">Spela i</div><div class="seg">'+FAV_TO.map(f => '<button type="button" data-act="favto" data-id="'+f.id+'" aria-pressed="'+(f.id===to.id)+'">'+f.name+'</button>').join("")+'</div><div class="lbl">Välj vad som ska spelas</div><div class="seg">'+[["r","Radio"],["l","Spellistor"]].map(x => '<button type="button" data-act="favtab" data-v="'+x[0]+'" aria-pressed="'+((S.favTab||"r")===x[0])+'">'+x[1]+' <span class="num" style="opacity:.6">'+FAVS.filter(f => f[2]===x[0]).length+'</span></button>').join("")+'</div><div class="favs" data-keep="favs'+(S.favTab||"r")+'">'+FAVS.filter(f => f[2]===(S.favTab||"r")).sort((a,b) => a[1].localeCompare(b[1],"sv")).map(f => '<button type="button" class="fav" data-act="fav" data-id="'+f[0]+'" data-label="'+esc(f[1])+'"><span class="fi">'+ic(f[2]==="r"?"vol":"music",15)+'</span><span class="grow ellip"><b>'+esc(f[1])+'</b></span></button>').join("")+'</div>');
   const spk = d => '<div class="spk"><div class="row"><div class="grow"><div style="font-weight:600" class="ellip">'+esc(d.name)+(isSonos(d)?"":' <span class="xs muted">· '+esc(zoneOf(d))+'</span>')+'</div><div class="xs muted ellip">'+(noCtl(d) ? "Vilar, eller app som inte kan styras" : idle(d) ? "Vilar" : esc(d.state.speaker_track)+(d.state.speaker_artist?" · "+esc(d.state.speaker_artist):""))+(isSonos(d)&&d.state.sonos_group&&d.state.sonos_group!==d.name?' · grupp '+esc(d.state.sonos_group):'')+'</div></div>'+ctrls(d,false)+'</div>'+volRow(d)+'</div>';
   const spotCard = spCard();
-  return '<h1 class="vt">Media</h1><div class="grid"><div class="stack">'+(SP.tok && SP.st && SP.st.item ? spotCard+now : now+spotCard)+favCard+'</div><div class="stack">'+
+  return '<h1 class="vt">Media</h1><div class="grid"><div class="stack">'+(SP.tok && SP.st && SP.st.item ? spotCard+now : now+spotCard)+favCard+'</div><div class="stack">'+tvCard()+
     card({title:"Sonos", ic:"vol"}, sonos.map(spk).join("")+'<div class="lbl">Grupper</div><div class="btnrow">'+SONOS_GROUP.map(g => '<button type="button" class="btn" data-act="flow" data-id="'+g.id+'" data-done="'+esc(g.label)+'">'+esc(g.label)+'</button>').join("")+'</div>')+'</div><div class="stack">'+
     card({title:"Chromecast och Google", ic:"music", c:"var(--info)", right:'<span class="xs muted num">'+cast.length+' st</span>'}, cast.sort((a,b)=>a.name.localeCompare(b.name,"sv")||a.id.localeCompare(b.id)).map(spk).join(""))+'</div></div>';
 }
@@ -2428,6 +2547,13 @@ document.addEventListener("click", e => {
   else if (a === "spdo") spDo(b.dataset.v, b);
   else if (a === "spdev") spDo("dev", b, {device:b.dataset.id, name:b.dataset.name});
   else if (a === "spplay") spDo("play", b, {uri:b.dataset.uri, name:b.dataset.name});
+  else if (a === "tvdet"){ const k = b.dataset.t+b.dataset.id, d = tvData(), pool = [].concat(tvRowItems()||[], (d.search&&d.search.items)||[]); S.sheet = {kind:"tv", t:b.dataset.t, id:b.dataset.id, base:pool.find(x => x.t+x.id === k) || {}}; renderSheet(); if (!TV.det[k]) tvReq({op:"detail", t:b.dataset.t, id:+b.dataset.id}); }
+  else if (a === "tvsearch"){ S.sheet = {kind:"tvs"}; renderSheet(); setTimeout(() => { const q = $("#tvQ"); if (q) q.focus(); }, 60); }
+  else if (a === "tvprov"){ S.sheet = {kind:"tvp"}; TV.draft = tvMine().slice(); renderSheet(); }
+  else if (a === "tvptog"){ const id = +b.dataset.id, m = tvMine().slice(), i = m.indexOf(id); if (i >= 0) m.splice(i, 1); else m.push(id); tvLS.set("lt_tv_prov", m); renderSheet(); }
+  else if (a === "tvpsave"){ S.sheet = null; renderSheet(); TV.lastAuto = 0; tvReq({op:"home", prov:tvMine()}); }
+  else if (a === "tvsel"){ TV.sel = b.dataset.id === "all" ? "all" : +b.dataset.id; tvLS.set("lt_tv_sel", TV.sel); render(); }
+  else if (a === "tvhome"){ TV.lastAuto = 0; tvReq({op:"home", prov:tvMine()}); }
   else if (a === "spsheet"){ S.sheet = {kind:"sp"}; renderSheet(); spPoll(true); if (!SP.pls) spApi("/me/playlists?limit=40").then(j => { SP.pls = (j && j.items || []).filter(Boolean); renderSheet(); }).catch(e => { SP.pls = []; toast(spErr(e)); renderSheet(); }); }
   else if (a === "match"){ S.sheet = {kind:"match", id:b.dataset.id, lg:b.dataset.lg}; S.mevf = "all"; renderSheet(); }
   else if (a === "mfetch"){ if (S.sheet && S.sheet.kind === "match") matchFetch(S.sheet.id, S.sheet.lg); }
@@ -2500,6 +2626,7 @@ function onSlide(e, fin){
 document.addEventListener("input", e => { if (e.target.id === "sceneName") S.sceneName = e.target.value; onSlide(e, false); });
 document.addEventListener("submit", e => {
   e.preventDefault();
+  if (e.target.dataset.form === "tvq"){ const q = $("#tvQ"); TV.q = q ? q.value.trim() : ""; if (TV.q) tvReq({op:"search", q:TV.q}); return; }
   if (e.target.dataset.form === "spq"){ const q = $("#spQ"); spSearch(q ? q.value : ""); return; }
   if (e.target.dataset.form === "conn"){
     const c = {host:$("#cHost").value.trim(), key:$("#cKey").value.trim(), remote:$("#cRemote").value.trim()};
