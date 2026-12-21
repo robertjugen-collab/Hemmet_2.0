@@ -973,11 +973,29 @@ function viewLjus(){
     '<div class="lbl row">Egna scener<span class="grow"></span>'+(cfg().scenes.length?'<button type="button" class="more" data-act="sceneedit" style="text-transform:none;letter-spacing:0">'+(S.sceneEdit?"Klar":"Ändra")+'</button>':'')+'</div>'+
     (cfg().scenes.length?'<div class="swatches" style="margin-top:0">'+cfg().scenes.map((s,i) => { const cols = Object.keys(s.m).map(id => { const c = s.m[id]; return !c.onoff ? null : c.light_mode==="color" ? hsCss(c.light_hue,c.light_saturation) : c.light_temperature!=null ? tempCss(c.light_temperature) : "#ffd35e"; }).filter(Boolean).slice(0,4); return '<button type="button" class="swatch" data-act="'+(S.sceneEdit?"scenedel":"myscene")+'" data-i="'+i+'"><i style="background:'+(cols.length>1?"conic-gradient("+cols.concat(cols[0]).join(",")+")":cols[0]||"var(--surface-3)")+';'+(S.sceneEdit?"box-shadow:inset 0 0 0 2px var(--bad)":"")+'">'+(S.sceneEdit?'<span style="display:grid;place-items:center;height:100%;color:#fff;font-weight:800;font-style:normal;background:rgba(0,0,0,.45);border-radius:50%">×</span>':'')+'</i>'+esc(s.n)+'</button>'; }).join("")+'</div>':'<div class="small muted">Ställ in lamporna som du vill ha dem och spara läget här.</div>')+
     '<form class="row" data-form="scene" style="margin-top:10px"><input class="inp grow" id="sceneName" type="text" maxlength="18" placeholder="Namn, till exempel Fredagsmys" value="'+esc(S.sceneName)+'" aria-label="Namn på scenen"><button type="submit" class="btn pri">Spara</button></form>');
-  return '<h1 class="vt">Ljus</h1><div class="grid"><div class="stack">'+head+'</div>'+order.map(z => {
+  return '<h1 class="vt">Ljus</h1><div class="grid"><div class="stack">'+head+megaCard()+'</div>'+order.map(z => {
     const a = zones[z], n = a.filter(d=>d.state.onoff).length, any = n > 0;
     return card({title:z, ic:"bulb", c:"var(--lamp)", right:'<span class="xs muted num">'+n+'/'+a.length+'</span><button type="button" class="sw" role="switch" aria-checked="'+any+'" data-act="zone" data-zone="'+esc(z)+'" data-on="'+(any?0:1)+'" aria-label="'+(any?"Släck":"Tänd")+' '+esc(z)+'"></button>'}, a.sort((x,y)=>x.name.localeCompare(y.name,"sv")).map(lampRow).join(""));
   }).join("")+'</div>';
 }
+/* ADJ Mega Tri Bar (Art-Net): software effects started by Homey flows "Dashboard: Mega Tri Bar ..." */
+const MEGA = "2f6570cb-be37-4f1c-a950-341d9d39728b", MEGA_STOP = "a8817e6b-c56f-420d-8f5b-aaf4f7f6dc2f";
+const MEGA_FX = [["rainbow","Regnbåge","ee414bea-23b6-4c55-976e-38e2b7f70ef2"],["chase","Jagande ljus","388ed4e2-a058-4885-a349-b7dfb87f1c86"],["breathe","Andning","c625417b-ea06-44e0-8ffb-daba26ab4f16"],["fire","Brasa","09c64627-1fe4-4b9b-9a0e-2b60e38c2025"],["police","Polis","c111ec6a-2e68-40b3-8d73-a90ebc261d30"]];
+function megaBlock(){
+  return '<div class="chips" style="margin-top:4px">'+MEGA_FX.map(x => '<button type="button" class="chip" data-act="megafx" data-fx="'+x[0]+'" aria-pressed="'+(S.megaFx===x[0])+'">'+esc(x[1])+'</button>').join("")+'<button type="button" class="chip" data-act="megastop">Stoppa effekt</button></div>'+
+    '<div class="xs muted" style="margin-top:8px">Jagande ljus och andning använder färgen du valt. Väljer du en färg eller släcker lampan slutar effekten. Ljusstyrkan gäller även under effekten.</div>';
+}
+function megaCard(){
+  const d = dev(MEGA); if (!d) return "";
+  return card({title:"Effekter på Mega Tri Bar", ic:"bulb", c:"var(--violet)"}, megaBlock());
+}
+document.addEventListener("click", e => {
+  const b = e.target && e.target.closest ? e.target.closest('[data-act="megafx"],[data-act="megastop"]') : null; if (!b) return;
+  const stop = b.dataset.act === "megastop", fx = MEGA_FX.find(x => x[0] === b.dataset.fx); if (!stop && !fx) return;
+  S.megaFx = stop ? null : fx[0];
+  runFlow(stop ? MEGA_STOP : fx[2], stop ? "Effekten är stoppad" : "Effekt: "+fx[1], b);
+  render(); if (S.sheet) renderSheet();
+});
 const WHITES = [["Stearin",1],["Varmvit",.8],["Neutral",.5],["Dagsljus",.15]];
 const COLORS = [["Röd",0,1],["Orange",.07,1],["Gul",.14,1],["Bajen",.39,1],["Turkos",.5,1],["Blå",.64,1],["Lila",.76,1],["Rosa",.9,.75]];
 /* redraws keep the pop-up where it was scrolled, so a tap on a choice doesn't jump to the top */
@@ -1048,6 +1066,7 @@ function renderSheetBody(){
   }
   if (peers.length) h += '<div class="btnrow" style="margin-top:18px"><button type="button" class="btn" data-act="copyroom">Samma ljus på '+peers.length+' till i '+esc(zoneOf(d))+'</button></div>';
   if (isTwinkly(d)) h += twinklyBlock(d);
+  if (d.id === MEGA) h += '<div class="lbl">Effekter</div>'+megaBlock();
   host.innerHTML = h + '</div></div>';
   const pad = $("#pad"); if (pad) bindPad(pad, d.id);
   bindSheetDrag();
