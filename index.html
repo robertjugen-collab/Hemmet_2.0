@@ -1099,10 +1099,13 @@ function alarmInfo(){
   const s = (dev(DEV.ajax)||{}).state; if (!s) return null;
   const ev = (s.ajax_last_event||"").toLowerCase(); let state = s.homealarm_state;
   // Ajax-appens huvudstatus fastnar ofta på "armed", så nattlägesflaggan och senaste händelsen avgör
+  const lh = getVarJSON(VAR_ALH), prev = lh && Array.isArray(lh.log) && lh.log[0] && lh.log[0].s;
   if (s.ajax_night_mode === true) state = "partially_armed";
   else if (/disarm|deactivat/.test(ev)) state = "disarmed";
+  else if (/night mode armed/.test(ev)) state = "partially_armed";
   else if (/night mode activ/.test(ev)) state = "disarmed";      // nattläget är redan av enligt flaggan
   else if (/\barmed\b/.test(ev)) state = "armed";
+  else if (prev) state = prev;                                     // händelser som inte rör larmläget (batteri, firmware) ändrar inget
   const trouble = ["alarm_generic","alarm_fire","alarm_water","alarm_co","alarm_tamper"].filter(k => s[k] === true);
   return {state, label:{armed:"Larmat", disarmed:"Avlarmat", partially_armed:"Nattläge"}[state] || "Okänt", cls: trouble.length?"bad":state==="armed"?"ok":state==="partially_armed"?"info":"warn", trouble, s};
 }
