@@ -986,10 +986,10 @@ function viewLjus(){
 }
 /* ADJ Mega Tri Bar (Art-Net): software effects started by Homey flows "Dashboard: Mega Tri Bar ..." */
 const MEGA = "2f6570cb-be37-4f1c-a950-341d9d39728b", MEGA_STOP = "a8817e6b-c56f-420d-8f5b-aaf4f7f6dc2f";
-const MEGA_FX = [["rainbow","Regnbåge","ee414bea-23b6-4c55-976e-38e2b7f70ef2"],["chase","Jagande ljus","388ed4e2-a058-4885-a349-b7dfb87f1c86"],["breathe","Andning","c625417b-ea06-44e0-8ffb-daba26ab4f16"],["fire","Brasa","09c64627-1fe4-4b9b-9a0e-2b60e38c2025"],["police","Polis","c111ec6a-2e68-40b3-8d73-a90ebc261d30"],["christmas","Jul","4bc0a210-2530-4289-87a1-6089e07fdce5"]];
+const MEGA_FX = [["rainbow","Regnbåge","ee414bea-23b6-4c55-976e-38e2b7f70ef2"],["chase","Jagande ljus","388ed4e2-a058-4885-a349-b7dfb87f1c86"],["breathe","Andning","c625417b-ea06-44e0-8ffb-daba26ab4f16"],["fire","Brasa","09c64627-1fe4-4b9b-9a0e-2b60e38c2025"],["police","Polis","c111ec6a-2e68-40b3-8d73-a90ebc261d30"],["christmas","Jul","4bc0a210-2530-4289-87a1-6089e07fdce5"],["strobe","Stroboskop","03d8491a-d16f-429f-a1ed-da8a1b158ac6"]];
 function megaBlock(){
   return '<div class="chips" style="margin-top:4px">'+MEGA_FX.map(x => '<button type="button" class="chip" data-act="megafx" data-fx="'+x[0]+'" aria-pressed="'+(S.megaFx===x[0])+'">'+esc(x[1])+'</button>').join("")+'<button type="button" class="chip" data-act="megastop">Stoppa effekt</button></div>'+
-    '<div class="xs muted" style="margin-top:8px">Jagande ljus och andning använder färgen du valt. Väljer du en färg eller släcker lampan slutar effekten. Ljusstyrkan gäller även under effekten.</div>';
+    '<div class="xs muted" style="margin-top:8px">Stroboskopet blinkar snabbt i vitt och kan vara olämpligt för den som är ljuskänslig. Jagande ljus och andning använder färgen du valt. Väljer du en färg eller släcker lampan slutar effekten. Ljusstyrkan gäller även under effekten.</div>';
 }
 function megaCard(){
   const d = dev(MEGA); if (!d) return "";
