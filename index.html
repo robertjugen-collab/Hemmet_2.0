@@ -986,20 +986,32 @@ function viewLjus(){
 }
 /* ADJ Mega Tri Bar (Art-Net): software effects started by Homey flows "Dashboard: Mega Tri Bar ..." */
 const MEGA = "2f6570cb-be37-4f1c-a950-341d9d39728b", MEGA_STOP = "a8817e6b-c56f-420d-8f5b-aaf4f7f6dc2f";
-const MEGA_FX = [["rainbow","Regnbåge","ee414bea-23b6-4c55-976e-38e2b7f70ef2"],["chase","Jagande ljus","388ed4e2-a058-4885-a349-b7dfb87f1c86"],["breathe","Andning","c625417b-ea06-44e0-8ffb-daba26ab4f16"],["fire","Brasa","09c64627-1fe4-4b9b-9a0e-2b60e38c2025"],["police","Polis","c111ec6a-2e68-40b3-8d73-a90ebc261d30"],["christmas","Jul","4bc0a210-2530-4289-87a1-6089e07fdce5"],["strobe","Stroboskop","03d8491a-d16f-429f-a1ed-da8a1b158ac6"]];
+const MEGA_FX = [["rainbow","Regnbåge",{slow:"49f7c43b-751f-4d43-97a2-ef8ebea67eeb",normal:"ee414bea-23b6-4c55-976e-38e2b7f70ef2",fast:"7fc8ec4b-c818-47e5-993e-4a61b121a409"}],["chase","Jagande ljus",{slow:"4e10ef09-a1ef-4318-8608-026e6965e252",normal:"388ed4e2-a058-4885-a349-b7dfb87f1c86",fast:"541f7e6c-4ad9-4ec0-b7f7-98843e5be342"}],["breathe","Andning",{slow:"6c8aee01-ed68-408d-8b9c-d7019fe75b28",normal:"c625417b-ea06-44e0-8ffb-daba26ab4f16",fast:"0d9a3b05-714f-4391-bf2c-abdd29381533"}],["fire","Brasa",{slow:"01cbd843-dae7-4660-9d10-a68414e9429e",normal:"09c64627-1fe4-4b9b-9a0e-2b60e38c2025",fast:"1e6f631b-d606-4000-8e46-4ae18fe8015b"}],["police","Polis",{slow:"adac18f6-2e76-4a2f-a6cb-f87a562768e2",normal:"c111ec6a-2e68-40b3-8d73-a90ebc261d30",fast:"32cb2ad0-da46-49ae-b195-27229eab46d2"}],["christmas","Jul",{slow:"98af8c96-be8f-45c7-a30f-6cd23c1ae3c3",normal:"4bc0a210-2530-4289-87a1-6089e07fdce5",fast:"3cb06937-9815-4c2b-87fd-cb405630135e"}],["strobe","Stroboskop",{slow:"ec217fb2-0a38-4789-a22c-efae8e3ef243",normal:"03d8491a-d16f-429f-a1ed-da8a1b158ac6",fast:"165fbb96-7e4d-4a25-a43e-8fa7df676d9f"}]];
+const MEGA_SPEEDS = [["slow","Långsam"],["normal","Normal"],["fast","Snabb"]];
+function megaSpeed(){ if (S.megaSpeed) return S.megaSpeed; let v = null; try { v = localStorage.getItem("lilltjara.megaspeed"); } catch(e){} return S.megaSpeed = MEGA_SPEEDS.some(x => x[0] === v) ? v : "normal"; }
 function megaBlock(){
-  return '<div class="chips" style="margin-top:4px">'+MEGA_FX.map(x => '<button type="button" class="chip" data-act="megafx" data-fx="'+x[0]+'" aria-pressed="'+(S.megaFx===x[0])+'">'+esc(x[1])+'</button>').join("")+'<button type="button" class="chip" data-act="megastop">Stoppa effekt</button></div>'+
-    '<div class="xs muted" style="margin-top:8px">Stroboskopet blinkar snabbt i vitt och kan vara olämpligt för den som är ljuskänslig. Jagande ljus och andning använder färgen du valt. Väljer du en färg eller släcker lampan slutar effekten. Ljusstyrkan gäller även under effekten.</div>';
+  const sp = megaSpeed();
+  return '<div class="seg" role="group" aria-label="Hastighet">'+MEGA_SPEEDS.map(x => '<button type="button" data-act="megaspeed" data-v="'+x[0]+'" aria-pressed="'+(sp===x[0])+'">'+x[1]+'</button>').join("")+'</div>'+
+    '<div class="chips" style="margin-top:10px">'+MEGA_FX.map(x => '<button type="button" class="chip" data-act="megafx" data-fx="'+x[0]+'" aria-pressed="'+(S.megaFx===x[0])+'">'+esc(x[1])+'</button>').join("")+'<button type="button" class="chip" data-act="megastop">Stoppa effekt</button></div>'+
+    '<div class="xs muted" style="margin-top:8px">Hastigheten gäller alla effekter, och byter du den medan en effekt går startas den om direkt. Stroboskopet blinkar snabbt i vitt och kan vara olämpligt för den som är ljuskänslig. Jagande ljus och andning använder färgen du valt. Väljer du en färg eller släcker lampan slutar effekten. Ljusstyrkan gäller även under effekten.</div>';
 }
 function megaCard(){
   const d = dev(MEGA); if (!d) return "";
   return card({title:"Effekter på Mega Tri Bar", ic:"bulb", c:"var(--violet)"}, megaBlock());
 }
 document.addEventListener("click", e => {
-  const b = e.target && e.target.closest ? e.target.closest('[data-act="megafx"],[data-act="megastop"]') : null; if (!b) return;
-  const stop = b.dataset.act === "megastop", fx = MEGA_FX.find(x => x[0] === b.dataset.fx); if (!stop && !fx) return;
+  const b = e.target && e.target.closest ? e.target.closest('[data-act="megafx"],[data-act="megastop"],[data-act="megaspeed"]') : null; if (!b) return;
+  const act = b.dataset.act;
+  if (act === "megaspeed"){
+    if (!MEGA_SPEEDS.some(x => x[0] === b.dataset.v)) return;
+    S.megaSpeed = b.dataset.v; try { localStorage.setItem("lilltjara.megaspeed", S.megaSpeed); } catch(err){}
+    const cur = MEGA_FX.find(x => x[0] === S.megaFx);
+    if (cur) runFlow(cur[2][S.megaSpeed], "Hastighet: "+MEGA_SPEEDS.find(x => x[0] === S.megaSpeed)[1], b); else toast("Hastighet: "+MEGA_SPEEDS.find(x => x[0] === S.megaSpeed)[1]);
+    render(); if (S.sheet) renderSheet(); return;
+  }
+  const stop = act === "megastop", fx = MEGA_FX.find(x => x[0] === b.dataset.fx); if (!stop && !fx) return;
   S.megaFx = stop ? null : fx[0];
-  runFlow(stop ? MEGA_STOP : fx[2], stop ? "Effekten är stoppad" : "Effekt: "+fx[1], b);
+  runFlow(stop ? MEGA_STOP : fx[2][megaSpeed()], stop ? "Effekten är stoppad" : "Effekt: "+fx[1], b);
   render(); if (S.sheet) renderSheet();
 });
 const WHITES = [["Stearin",1],["Varmvit",.8],["Neutral",.5],["Dagsljus",.15]];
