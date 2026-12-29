@@ -537,7 +537,7 @@ function makeLocal(conn){
     async list_devices(){
       if (!zones) zones = await api("GET","/manager/zones/zone/");
       const devs = await api("GET","/manager/devices/device/");
-      return Object.values(devs||{}).map(d => { const state = {}, co = d.capabilitiesObj || {}; (d.capabilities||Object.keys(co)).forEach(c => { state[c] = co[c] ? co[c].value : null; }); return {id:d.id, name:d.name, zone:zpath(zones, d.zone), zoneId:d.zone, type:d.virtualClass||d.class, state}; });
+      return Object.values(devs||{}).map(d => { const state = {}, co = d.capabilitiesObj || {}; (d.capabilities||Object.keys(co)).forEach(c => { state[c] = co[c] ? co[c].value : null; }); return {id:d.id, name:d.name, zone:zpath(zones, d.zone), zoneId:d.zone, type:d.virtualClass||d.class, available:d.available, state}; });
     },
     async list_variables(){ const v = await api("GET","/manager/logic/variable/"); return {variables:Object.values(v||{})}; },
     async get_insights_log_entries_number(inp){
@@ -1250,6 +1250,26 @@ function alarmCard(){
   body += awayBlock();
   return card({title:"Larm", ic:"shield", c:"var(--"+(a.cls==="ok"?"ok":a.cls)+")", right:'<span class="pill '+a.cls+'">'+esc(a.label)+'</span>'}, body);
 }
+/* ---------- cameras (ONVIF app in Homey): status and motion detection, no video ---------- */
+const CAM_SKIP = ["a206bd40-16a1-490b-80fe-5329f3b421fb"]; // Kamera Tvättrum används inte
+const cameras = () => (S.devices||[]).filter(d => /^Kamera /i.test(d.name) && "motion_enabled" in d.state && !CAM_SKIP.includes(d.id));
+const camName = d => d.name.replace(/^Kamera /i, "").trim();
+function camTime(v){ const m = /^(\d{1,2}:\d{2}) (\d{1,2})-(\d{1,2})$/.exec(v||""); if (!m) return v ? String(v) : ""; const now = todayStr().split("-"); return Number(m[2]) === Number(now[2]) && Number(m[3]) === Number(now[1]) ? "idag "+m[1] : Number(m[2])+"/"+Number(m[3])+" "+m[1]; }
+function cameraCard(){
+  if (!S.devices) return "";
+  const c = cameras(); if (!c.length) return "";
+  const lost = d => d.available === false || d.state.alarm_tamper === true, seen = d => !lost(d) && (d.state.alarm_person === true || d.state.alarm_motion === true);
+  const nl = c.filter(lost).length, ns = c.filter(seen).length;
+  const row = d => {
+    const s = d.state, on = !!s.motion_enabled, tm = camTime(s.event_time);
+    const tx = lost(d) ? "Ingen kontakt" : s.alarm_person === true ? "Person just nu" : s.alarm_motion === true ? "Rörelse just nu" : !on ? "Detektering av" : "Lugnt";
+    const col = lost(d) ? "bad" : seen(d) ? "warn" : on ? "ok" : "muted";
+    return '<div class="li"><span class="dot" style="background:var(--'+col+')"></span><span class="grow"><b>'+esc(camName(d))+'</b><div class="small muted">'+tx+' · '+(tm ? "senast "+esc(tm) : "ingen händelse än")+'</div></span>'+
+      '<button type="button" class="sw" role="switch" aria-checked="'+on+'" data-act="toggle" data-id="'+d.id+'" data-cap="motion_enabled" aria-label="Rörelsedetektering '+esc(camName(d))+'"></button></div>';
+  };
+  return card({title:"Kameror", ic:"cam", c:"var(--info)", right:'<span class="pill '+(nl?"bad":ns?"warn":"ok")+'">'+(nl ? nl+" utan kontakt" : ns ? "Rörelse" : "Lugnt")+'</span>'},
+    '<div class="list">'+c.map(row).join("")+'</div><div class="note">Reglaget slår av och på rörelsedetekteringen. Är den av kommer inga notiser från kameran. Livebild finns i Homey, under Kameror.</div>');
+}
 /* ---------- pop-ups for the energy tiles: solar, bought and sold today ---------- */
 /* today's hours from the 5-minute power history (flow "App: Effekthistorik"): kWh per hour for grid import, export and solar */
 function elHours(){
@@ -1334,7 +1354,7 @@ function shortcutsCard(){
 function viewHem(){
   const a = S.devices ? alerts() : [];
   const al = a.length ? card({title:"Att hålla koll på", ic:"alert", c:"var(--warn)", right:'<span class="pill warn num">'+a.length+'</span>'}, '<div class="list">'+a.map(x => '<'+(x.href?'a href="'+x.href+'"':'div')+' class="li"><span class="dot '+(x.cls==="info"?"":x.cls)+'" style="'+(x.cls==="info"?"background:var(--info)":"")+'"></span><span class="grow">'+esc(x.text)+'</span>'+(x.href?ic("chev",14):"")+'</'+(x.href?"a":"div")+'>').join("")+'</div>') : "";
-  return '<div class="grid"><div class="stack">'+heroCard()+busCard()+quickCard()+'</div><div class="stack">'+al+agendaCard()+alarmCard()+shortcutsCard()+'</div><div class="stack">'+energyCard()+priceChartCard()+powerHistCard()+elMonthCard()+'</div></div>';
+  return '<div class="grid"><div class="stack">'+heroCard()+busCard()+quickCard()+'</div><div class="stack">'+al+agendaCard()+alarmCard()+cameraCard()+shortcutsCard()+'</div><div class="stack">'+energyCard()+priceChartCard()+powerHistCard()+elMonthCard()+'</div></div>';
 }
 
 /* ---------- climate ---------- */
