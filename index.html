@@ -1252,6 +1252,7 @@ function alarmCard(){
 }
 /* ---------- cameras (ONVIF app in Homey): status and motion detection, no video ---------- */
 const CAM_SKIP = ["a206bd40-16a1-490b-80fe-5329f3b421fb"]; // Kamera Tvättrum används inte
+const CAM_DASH = "6f1424f4-cc42-438b-896e-e2a937146578"; // dashboarden Kameror. Homey saknar dokumenterad direktlänk; i sämsta fall öppnas bara appen
 const cameras = () => (S.devices||[]).filter(d => /^Kamera /i.test(d.name) && "motion_enabled" in d.state && !CAM_SKIP.includes(d.id));
 const camName = d => d.name.replace(/^Kamera /i, "").trim();
 function camTime(v){ const m = /^(\d{1,2}:\d{2}) (\d{1,2})-(\d{1,2})$/.exec(v||""); if (!m) return v ? String(v) : ""; const now = todayStr().split("-"); return Number(m[2]) === Number(now[2]) && Number(m[3]) === Number(now[1]) ? "idag "+m[1] : Number(m[2])+"/"+Number(m[3])+" "+m[1]; }
@@ -1268,7 +1269,8 @@ function cameraCard(){
       '<button type="button" class="sw" role="switch" aria-checked="'+on+'" data-act="toggle" data-id="'+d.id+'" data-cap="motion_enabled" aria-label="Rörelsedetektering '+esc(camName(d))+'"></button></div>';
   };
   return card({title:"Kameror", ic:"cam", c:"var(--info)", right:'<span class="pill '+(nl?"bad":ns?"warn":"ok")+'">'+(nl ? nl+" utan kontakt" : ns ? "Rörelse" : "Lugnt")+'</span>'},
-    '<div class="list">'+c.map(row).join("")+'</div><div class="note">Reglaget slår av och på rörelsedetekteringen. Är den av kommer inga notiser från kameran. Livebild finns i Homey, under Kameror.</div>');
+    '<div class="list">'+c.map(row).join("")+'</div><div class="note">Reglaget slår av och på rörelsedetekteringen. Är den av kommer inga notiser från kameran. Livebild finns i Homey-appen under Mer, Dashboards, Kameror.</div>'+
+      (S.local && /Android|iPhone|iPad/i.test(navigator.userAgent) ? '<div class="btnrow" style="margin-top:10px"><a class="btn pri" style="text-decoration:none;justify-content:center" href="homey://dashboards/'+CAM_DASH+'">'+ic("cam",14)+'Öppna Homey</a></div>' : ''));
 }
 /* ---------- pop-ups for the energy tiles: solar, bought and sold today ---------- */
 /* today's hours from the 5-minute power history (flow "App: Effekthistorik"): kWh per hour for grid import, export and solar */
