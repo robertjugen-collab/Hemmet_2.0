@@ -956,6 +956,10 @@ function applyScene(id, btn){
   }
   setCaps(m, "Scenen "+SCENES.find(s=>s.id===id).label+" är på", btn);
 }
+/* lampor som bara får dimmas inom ett intervall (procent); Homey-flödet "dimma bara 11–30 %" håller dem där även från andra knappar */
+const DIM_LIMIT = {"55d4dfef-0313-4c53-84c6-860625307444":[11,30]};
+const dimLim = id => DIM_LIMIT[id] || [1,100];
+const dimP = (id, v) => { const l = dimLim(id); return clamp((v-l[0])/(l[1]-l[0])*100, 0, 100); };
 function lampRow(d){
   const s = d.state, on = !!s.onoff, lc = lampCss(d), adv = hasTemp(d) || hasColor(d);
   const pct = Math.round((s.dim==null?1:s.dim)*100);
@@ -963,7 +967,7 @@ function lampRow(d){
     '<button type="button" class="bulb" data-act="toggle" data-id="'+d.id+'" data-cap="onoff" aria-pressed="'+on+'" aria-label="'+esc(d.name)+(on?", släck":", tänd")+'">'+ic("bulb",22)+'</button>'+
     '<div class="grow"><div class="nm ellip">'+esc(d.name)+'</div><div class="xs muted">'+(on ? (hasDim(d)?'<span data-pct="'+d.id+'">'+pct+'</span> %':"På")+(hasColor(d)&&s.light_mode==="color"?" · färg":hasTemp(d)?" · vitt":"") : "Av")+'</div></div>'+
     (adv ? '<button type="button" class="more" data-act="lamp" data-id="'+d.id+'" aria-label="Färg och ljus för '+esc(d.name)+'">'+(hasColor(d)?'<i></i>Färg':'Ton')+'</button>' : '<button type="button" class="sw" role="switch" aria-checked="'+on+'" data-act="toggle" data-id="'+d.id+'" data-cap="onoff" aria-label="'+esc(d.name)+'"></button>')+
-    (hasDim(d) ? '<div class="sl"><input type="range" id="dim-'+d.id+'" min="1" max="100" value="'+pct+'" style="--p:'+pct+'%" data-sl="dim" data-id="'+d.id+'" aria-label="Ljusstyrka '+esc(d.name)+'"></div>' : '')+
+    (hasDim(d) ? '<div class="sl"><input type="range" id="dim-'+d.id+'" min="'+dimLim(d.id)[0]+'" max="'+dimLim(d.id)[1]+'" value="'+clamp(pct,dimLim(d.id)[0],dimLim(d.id)[1])+'" style="--p:'+dimP(d.id,pct)+'%" data-sl="dim" data-id="'+d.id+'" aria-label="Ljusstyrka '+esc(d.name)+'"></div>' : '')+
   '</div>';
 }
 function viewLjus(){
@@ -1074,7 +1078,7 @@ function renderSheetBody(){
   let h = '<div class="scrim" data-act="sheet-close"><div class="sheet" role="dialog" aria-modal="true" aria-label="'+esc(d.name)+'"><div class="grabzone"><div class="grab"></div>'+
     '<div class="row"><div class="grow"><h2 style="font-size:21px">'+esc(d.name)+'</h2><div class="small muted">'+esc(zoneOf(d))+'</div></div><button type="button" class="sw" role="switch" aria-checked="'+on+'" data-act="toggle" data-id="'+d.id+'" data-cap="onoff" aria-label="På eller av"></button><button type="button" class="iconbtn" data-act="sheet-x" aria-label="Stäng">'+ic("x",18)+'</button></div></div>'+
     '<div class="preview" id="pv" style="background:'+(on?lc:"var(--surface-2)")+';color:'+(on?"#221a00":"var(--muted)")+'">'+(on?"":"Släckt")+'</div>';
-  if (hasDim(d)) h += '<div class="lbl">Ljusstyrka <span class="num" data-pct="'+d.id+'">'+pct+'</span> %</div><input type="range" id="sdim" min="1" max="100" value="'+pct+'" style="--p:'+pct+'%;--tc:'+lc+'" data-sl="dim" data-id="'+d.id+'" aria-label="Ljusstyrka">';
+  if (hasDim(d)) h += '<div class="lbl">Ljusstyrka <span class="num" data-pct="'+d.id+'">'+pct+'</span> %</div><input type="range" id="sdim" min="'+dimLim(d.id)[0]+'" max="'+dimLim(d.id)[1]+'" value="'+clamp(pct,dimLim(d.id)[0],dimLim(d.id)[1])+'" style="--p:'+dimP(d.id,pct)+'%;--tc:'+lc+'" data-sl="dim" data-id="'+d.id+'" aria-label="Ljusstyrka">';
   if (col) h += '<div class="seg" style="margin-top:16px"><button type="button" data-act="lmode" data-v="white" aria-pressed="'+(mode==="white")+'">Vitt ljus</button><button type="button" data-act="lmode" data-v="color" aria-pressed="'+(mode==="color")+'">Färg</button></div>';
   if (mode === "white" && hasTemp(d)){
     const t = Math.round((1-(s.light_temperature==null?.5:s.light_temperature))*100);
@@ -2702,7 +2706,7 @@ function onSlide(e, fin){
   const el = e.target; if (!el.dataset || !el.dataset.sl) return;
   const id = el.dataset.id, v = Number(el.value), kind = el.dataset.sl;
   S.dragging = !fin;
-  if (kind !== "temp") el.style.setProperty("--p", v+"%");
+  if (kind !== "temp") el.style.setProperty("--p", (kind === "dim" ? dimP(id, v) : v)+"%");
   if (kind === "sp"){ const n = $("#spVolN"); if (n) n.textContent = v; if (fin){ spDo("vol", null, {v}); if (SP.st && SP.st.device) SP.st.device.volume_percent = v; render(); } return; }
   if (kind === "dim"){ document.querySelectorAll('[data-pct="'+id+'"]').forEach(x => x.textContent = v); queueCaps(id, {dim:v/100, onoff:true}, fin); }
   else if (kind === "vol"){ document.querySelectorAll('[data-pct="v'+id+'"]').forEach(x => x.textContent = v); queueCaps(id, {volume_set:v/100}, fin); }
