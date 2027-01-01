@@ -485,7 +485,7 @@ const P = {
 };
 function ic(n, s){ s=s||18; return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(P[n]||"")+'</svg>'; }
 function card(o, body){
-  return '<section class="card '+(o.cls||"")+'"'+(o.id?' id="c-'+o.id+'"':'')+(o.c?' style="--c:'+o.c+'"':'')+'>'+(o.title?'<div class="ch"><span class="ci">'+ic(o.ic||"home",17)+'</span><h2 class="ellip">'+esc(o.title)+'</h2>'+(o.right||"")+'</div>':'')+body+'</section>';
+  return '<section class="card '+(o.cls||"")+'"'+(o.id?' id="c-'+o.id+'"':'')+(o.k?' data-k="'+esc(o.k)+'"':'')+(o.c?' style="--c:'+o.c+'"':'')+'>'+(o.title?'<div class="ch"><span class="ci">'+ic(o.ic||"home",17)+'</span><h2 class="ellip">'+esc(o.title)+'</h2>'+(o.right||"")+'</div>':'')+body+'</section>';
 }
 const skel = n => Array.from({length:n||2}, () => '<div class="sk" style="margin-bottom:8px"></div>').join("");
 function parseLoose(p){
@@ -979,7 +979,7 @@ function viewLjus(){
   const L = lights(), onN = L.filter(d=>d.state.onoff).length;
   const zones = {}; L.forEach(d => (zones[zoneOf(d)] = zones[zoneOf(d)] || []).push(d));
   const order = Object.keys(zones).sort((a,b) => (a==="Övrigt")-(b==="Övrigt") || a.localeCompare(b,"sv"));
-  const head = card({}, '<div class="row"><div class="grow"><div class="mid num">'+onN+' av '+L.length+' tända</div><div class="small muted">Tryck på en lampa för att tända eller släcka. Färg och ton öppnar fler val.</div></div><button type="button" class="btn danger" data-act="alloff">'+ic("power",16)+'Släck allt</button></div>'+
+  const head = card({k:"scener"}, '<div class="row"><div class="grow"><div class="mid num">'+onN+' av '+L.length+' tända</div><div class="small muted">Tryck på en lampa för att tända eller släcka. Färg och ton öppnar fler val.</div></div><button type="button" class="btn danger" data-act="alloff">'+ic("power",16)+'Släck allt</button></div>'+
     '<div class="lbl">Scener</div><div class="swatches">'+SCENES.map(s => '<button type="button" class="swatch'+(cfg().mode===s.id?" on":"")+'" data-act="scene" data-id="'+s.id+'" title="'+esc(s.desc)+'"'+(MODES.includes(s.id)?' aria-pressed="'+(cfg().mode===s.id)+'"':'')+'><i style="background:'+s.sw+'"></i>'+s.label+(cfg().mode===s.id?" · på":"")+'</button>').join("")+
     MOODS.map(m => '<button type="button" class="swatch" data-act="mood" data-id="'+m.id+'"><i style="background:linear-gradient(135deg,#34406b,#f2b632)"></i>'+esc(m.label.split(" ")[0])+'</button>').join("")+'</div>'+
     (dev(JUL_LED)?'<div class="row julrow'+(julOn()?" on":"")+(julDay()?" day":"")+'" style="margin-top:16px;padding:12px;border-radius:13px;background:rgba(36,49,96,.45)"><span class="juldot" aria-hidden="true"></span><span class="grow"><b>Julläge på farstukvisten</b><div class="xs muted">'+(julOn()?(julDay()?"Vilar medan det är ljust. Startar igen vid solnedgången.":"Led-listen tonar mellan grönt och rött. Vilar från en timme efter soluppgången till solnedgången."):"Led-list Farstukvist tonar mjukt mellan grönt och rött när det är mörkt ute.")+'</div></span><button type="button" class="sw" role="switch" aria-checked="'+julOn()+'" data-act="jul" aria-label="Julläge på farstukvisten"></button></div>':'')+
@@ -1075,6 +1075,7 @@ function renderSheetBody(){
   if (S.sheet.kind === "man"){ host.innerHTML = monthSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "min"){ host.innerHTML = minSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "not"){ host.innerHTML = notSheet(); bindSheetDrag(); return; }
+  if (S.sheet.kind === "page"){ host.innerHTML = pageSheet(S.sheet.v); bindSheetDrag(); return; }
   if (S.sheet.kind === "home"){ host.innerHTML = homeSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "quiet"){ host.innerHTML = quietSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "bus"){ host.innerHTML = busSheet(); bindSheetDrag(); return; }
@@ -1526,6 +1527,40 @@ function homeSheet(){
     (c.own ? '<button type="button" class="btn" style="width:100%;margin-top:14px" data-act="homereset">Återställ till det vanliga</button>' : '')+
     '<div class="lbl">Min sida</div><div class="row"><span class="grow"><b>Öppna appen på Min sida</b><div class="xs muted">Eget rum, lampor, buss, lag och musik på en sida</div></span><button type="button" class="sw" role="switch" aria-checked="'+kid+'" data-act="kidstart" aria-label="Öppna appen på Min sida"></button></div>');
 }
+/* ---------- egna val för alla andra sidor, sparas på den här enheten ---------- */
+const PAGE_KEY = "lilltjara.sidor", PAGE_NM = {ham:"Hammarby IF", swe:"Sverige herr", spelas:"Senast spelat", scener:"Scener och Släck allt", just:"Just nu hemma", frost:"Natt och morgon"};
+const pageName = v => v === "barn" ? "Min sida" : VIEWS.find(x => x[0] === v)[1];
+function pageCfg(v){ if (!S.pages){ const c = tvLS.get(PAGE_KEY, null); S.pages = c && typeof c === "object" && !Array.isArray(c) ? c : {}; } const c = S.pages[v] || {}, a = x => Array.isArray(x) ? x.map(String) : null; return {o:a(c.o), h:a(c.h) || []}; }
+function pageSave(v, o, h){ pageCfg(v); if (o || h.length) S.pages[v] = {o, h}; else delete S.pages[v]; tvLS.set(PAGE_KEY, S.pages); render(); if (S.sheet) renderSheet(); }
+const cardKey = e => e.dataset.k || (e.id || "").replace(/^c-/, "") || ((e.querySelector(".ch h2")||{}).textContent || "").trim();
+function pageDom(html){ const t = document.createElement("template"); t.innerHTML = html; const g = t.content.querySelector(".grid"); return g && {t, g, cards:[...g.children].flatMap(e => e.classList.contains("stack") ? [...e.children] : [e])}; }
+function pageOrder(keys, o){  /* kort som saknas i den sparade ordningen hamnar efter sin vanliga granne */
+  const all = [...new Set(keys)], r = o ? [...new Set(o)] : all.slice(); all.forEach((k,i) => { if (!r.includes(k)) r.splice(i ? r.indexOf(all[i-1])+1 : 0, 0, k); }); return r;
+}
+function pageApply(v, html){
+  if (v === "hem" || !html.includes('class="grid"')) return html;
+  const foot = '<div class="btnrow" style="margin-top:16px"><button type="button" class="btn" data-act="pagesheet" data-v="'+v+'">'+ic("gear",16)+'Ändra korten på '+pageName(v)+'</button></div>', c = pageCfg(v); if (!c.o && !c.h.length) return html+foot;
+  const d = pageDom(html); if (!d) return html+foot; const show = S.pageShow && S.pageShow.v === v ? S.pageShow.k : null;
+  const K = d.cards.map(e => [cardKey(e), e]); K.forEach(x => { if (x[0] && x[0] !== show && c.h.includes(x[0])) x[1].remove(); });
+  const left = K.filter(x => x[1].parentNode);
+  if (c.o){ const o = pageOrder(K.map(x => x[0]), c.o); left.sort((a,b) => o.indexOf(a[0])-o.indexOf(b[0])); d.g.replaceChildren(...left.map(x => x[1])); }
+  else d.g.querySelectorAll(":scope > .stack").forEach(s => { if (!s.children.length) s.remove(); });
+  if (!left.length) d.g.innerHTML = card({}, '<div class="muted">Alla kort på den här sidan är dolda. Tryck på knappen här under för att visa dem igen.</div>');
+  const w = document.createElement("div"); w.appendChild(d.t.content); html = w.innerHTML;
+  return (v === "sport" && c.o ? html.replace("Mest aktuella först. ", "") : html)+foot;
+}
+function pageKeys(v){ const d = pageDom(VIEWFN[v]()), m = new Map(); if (d) d.cards.forEach(e => { const k = cardKey(e); if (k && !m.has(k)) m.set(k, PAGE_NM[k] || ((e.querySelector(".ch h2")||{}).textContent || k).trim()); }); return m; }
+function pageMove(v, k, dir){
+  const c = pageCfg(v), m = pageKeys(v), o = pageOrder([...m.keys()], c.o), vis = o.filter(x => m.has(x)), j = vis.indexOf(k)+dir; if (!vis.includes(k) || j < 0 || j >= vis.length) return;
+  const other = vis[j]; o.splice(o.indexOf(k), 1); o.splice(o.indexOf(other)+(dir > 0 ? 1 : 0), 0, k); pageSave(v, o, c.h);
+}
+function pageSheet(v){
+  const c = pageCfg(v), m = pageKeys(v), L = pageOrder([...m.keys()], c.o).filter(k => m.has(k));
+  const mv = (k, d, dis) => '<button type="button" class="iconbtn" style="width:40px;height:40px;font-size:18px'+(dis ? ";opacity:.3" : "")+'" data-act="pagemove" data-k="'+esc(k)+'" data-v="'+d+'" aria-label="Flytta '+esc(m.get(k))+(d < 0 ? " uppåt" : " nedåt")+'"'+(dis ? " disabled" : "")+'>'+(d < 0 ? "↑" : "↓")+'</button>';
+  return sheetFrame("Korten på "+pageName(v), "Gäller bara på den här enheten", "", (v === "sport" && !c.o ? '<div class="note" style="margin-top:8px">Det mest aktuella ligger först av sig självt. Flyttar du ett kort gäller din egen ordning i stället.</div>' : '')+
+    '<div class="list" style="margin-top:8px">'+L.map((k,i) => { const on = !c.h.includes(k); return '<div class="li"><span class="grow'+(on ? "" : " muted")+'" style="font-weight:600;min-width:0;overflow-wrap:anywhere">'+esc(m.get(k))+'</span>'+mv(k, -1, !i)+mv(k, 1, i === L.length-1)+'<button type="button" class="sw" role="switch" aria-checked="'+on+'" data-act="pagehide" data-k="'+esc(k)+'" aria-label="Visa '+esc(m.get(k))+'"></button></div>'; }).join("")+'</div>'+
+    (c.o || c.h.length ? '<button type="button" class="btn" style="width:100%;margin-top:14px" data-act="pagereset">Återställ till det vanliga</button>' : ''));
+}
 function watchCard(){
   const a = S.devices ? alerts() : [];
   return a.length ? card({title:"Att hålla koll på", ic:"alert", c:"var(--warn)", right:'<span class="pill warn num">'+a.length+'</span>'}, '<div class="list">'+a.map(x => '<'+(x.href?'button type="button" data-act="jump" data-to="'+x.href+'" style="width:100%;text-align:left"':'div')+' class="li"><span class="dot '+(x.cls==="info"?"":x.cls)+'" style="'+(x.cls==="info"?"background:var(--info)":"")+'"></span><span class="grow">'+esc(x.text)+'</span></'+(x.href?"button":"div")+'>').join("")+'</div>') : "";
@@ -1908,7 +1943,7 @@ function viewMedia(){
   S.recent = S.recent.slice(0,3);
   if (S.recent.join() !== before){ try { localStorage.setItem("lilltjara.recent", JSON.stringify(S.recent)); } catch(e){} }
   const top = S.recent.map(id => S.byId[id]).filter(Boolean), on = d => d.state.speaker_playing === true;
-  const now = top.length ? top.map(d => card({title:d.name, ic:"music", right:'<span class="pill '+(on(d)?"ok":"")+'">'+(on(d)?"Spelar":"Pausad")+'</span>'}, '<div class="np"><div class="disc'+(on(d)?" spin":"")+'"></div><div class="grow" style="min-width:0"><div class="ellip" style="font-weight:700;font-size:16px">'+esc(d.state.speaker_track||"Okänt")+'</div><div class="small muted ellip">'+esc(d.state.speaker_artist||zoneOf(d))+'</div></div></div><div class="row" style="margin-top:12px;justify-content:center">'+ctrls(d,true)+'</div>'+volRow(d))).join("") : card({title:"Senast spelat", ic:"music"}, '<div class="muted">Det är tyst i huset. Välj en högtalare nedan eller starta en favorit.</div>');
+  const now = top.length ? top.map(d => card({k:"spelas", title:d.name, ic:"music", right:'<span class="pill '+(on(d)?"ok":"")+'">'+(on(d)?"Spelar":"Pausad")+'</span>'}, '<div class="np"><div class="disc'+(on(d)?" spin":"")+'"></div><div class="grow" style="min-width:0"><div class="ellip" style="font-weight:700;font-size:16px">'+esc(d.state.speaker_track||"Okänt")+'</div><div class="small muted ellip">'+esc(d.state.speaker_artist||zoneOf(d))+'</div></div></div><div class="row" style="margin-top:12px;justify-content:center">'+ctrls(d,true)+'</div>'+volRow(d))).join("") : card({k:"spelas", title:"Senast spelat", ic:"music"}, '<div class="muted">Det är tyst i huset. Välj en högtalare nedan eller starta en favorit.</div>');
   const to = FAV_TO.find(f => f.id === S.favTo) || FAV_TO[0];
   const favCard = card({title:"Sonos-favoriter", ic:"play"}, '<div class="xs muted" style="margin-bottom:6px">Spela i</div><div class="seg">'+FAV_TO.map(f => '<button type="button" data-act="favto" data-id="'+f.id+'" aria-pressed="'+(f.id===to.id)+'">'+f.name+'</button>').join("")+'</div><div class="lbl">Välj vad som ska spelas</div><div class="seg">'+[["r","Radio"],["l","Spellistor"]].map(x => '<button type="button" data-act="favtab" data-v="'+x[0]+'" aria-pressed="'+((S.favTab||"r")===x[0])+'">'+x[1]+' <span class="num" style="opacity:.6">'+FAVS.filter(f => f[2]===x[0]).length+'</span></button>').join("")+'</div><div class="favs" data-keep="favs'+(S.favTab||"r")+'">'+FAVS.filter(f => f[2]===(S.favTab||"r")).sort((a,b) => a[1].localeCompare(b[1],"sv")).map(f => '<button type="button" class="fav" data-act="fav" data-id="'+f[0]+'" data-label="'+esc(f[1])+'"><span class="fi">'+ic(f[2]==="r"?"vol":"music",15)+'</span><span class="grow ellip"><b>'+esc(f[1])+'</b></span></button>').join("")+'</div>');
   const spk = d => '<div class="spk"><div class="row"><div class="grow"><div style="font-weight:600" class="ellip">'+esc(d.name)+(isSonos(d)?"":' <span class="xs muted">· '+esc(zoneOf(d))+'</span>')+'</div><div class="xs muted ellip">'+(noCtl(d) ? "Vilar, eller app som inte kan styras" : idle(d) ? "Vilar" : esc(d.state.speaker_track)+(d.state.speaker_artist?" · "+esc(d.state.speaker_artist):""))+(isSonos(d)&&d.state.sonos_group&&d.state.sonos_group!==d.name?' · grupp '+esc(d.state.sonos_group):'')+'</div></div>'+ctrls(d,false)+'</div>'+volRow(d)+'</div>';
@@ -2299,11 +2334,11 @@ function wxIconText(t){ t=(t||"").toLowerCase(); if (/dimma/.test(t)) return "fo
 function wxData(){ const j = getVarJSON(VAR.wx); if (j && (j.hourly || j.daily)) return j; const o = getVarJSON(VAR.wxOld); if (o && o.daily) return {daily:o.daily}; return j && j.error ? {error:j.reason||"okänt fel"} : null; }
 function nowCard(){
   const sm = (dev(DEV.smhi)||{}).state || {}, w = wxData() || {}, cu = w.current || {}, temp = outTemp();
-  if (temp == null) return card({title:"Just nu", ic:"sun", c:"var(--info)"}, S.noMcp ? '<div class="muted">Vädret visas när appen är ansluten till Homey.</div>' : skel(2));
+  if (temp == null) return card({k:"just", title:"Just nu", ic:"sun", c:"var(--info)"}, S.noMcp ? '<div class="muted">Vädret visas när appen är ansluten till Homey.</div>' : skel(2));
   const sit = sm.measure_weather_situation_cp || WMO[cu.weather_code] || "", feels = sm.air_temperature_feels_like_cp != null ? sm.air_temperature_feels_like_cp : cu.apparent_temperature;
   const d = w.daily, ti = d && d.time ? d.time.indexOf(todayStr()) : -1, hm = s => s ? s.slice(11,16) : "–";
   const snowd = cu.snow_depth != null ? cu.snow_depth*100 : null;
-  return card({title:"Just nu hemma", ic:"sun", c:"var(--info)", right:'<button type="button" class="more" data-act="wxsheet" data-k="now">Mer ›</button>'},
+  return card({k:"just", title:"Just nu hemma", ic:"sun", c:"var(--info)", right:'<button type="button" class="more" data-act="wxsheet" data-k="now">Mer ›</button>'},
     '<button type="button" class="rowbtn row" style="display:flex;width:100%" data-act="wxsheet" data-k="now" aria-label="Mer om vädret just nu"><span style="color:var(--info)">'+ic(sm.measure_weather_situation_cp?wxIconText(sit):wmoIcon(cu.weather_code),56)+'</span><div class="grow"><div class="big num">'+f1(temp)+'°</div><div class="muted">'+esc(sit)+(feels!=null?' · känns som '+f0(feels)+'°':'')+'</div></div></button>'+
     '<div class="tiles" style="margin-top:14px"><div class="tile"><div class="k">Vind</div><div class="v num">'+f0(sm.measure_wind_speed_cp!=null?sm.measure_wind_speed_cp:cu.wind_speed_10m)+'<span class="unit">m/s</span></div><div class="s">byar '+f0(sm.wind_gust_speed_cp!=null?sm.wind_gust_speed_cp:cu.wind_gusts_10m)+(sm.measure_wind_direction_heading_cp?' · '+esc(sm.measure_wind_direction_heading_cp):'')+'</div></div>'+
     '<div class="tile"><div class="k">Nederbörd</div><div class="v num">'+f1(sm.mean_precipitation_intensity_cp!=null?sm.mean_precipitation_intensity_cp:cu.precipitation)+'<span class="unit">mm/h</span></div><div class="s">'+esc(sm.measure_precipitation_situation_cp||"")+'</div></div>'+
@@ -2530,7 +2565,7 @@ function snowCards(){
   const s = snowData(), src = 'Modellberäknat av Open-Meteo för 45 platser i Sverige'+(s&&s.at?', senast '+esc(String(s.at).slice(11,16)):'')+'. Skidorternas egna rapporter kan skilja sig.';
   if (!s || s.error){
     const msg = s && s.error ? 'Snödatan kunde inte hämtas: '+esc(s.error) : S.noMcp ? 'Snödatan visas när appen är ansluten till Homey.' : 'Snödatan hämtas av Homey varannan timme. Tryck på uppdatera uppe till höger om listan är tom.';
-    return card({title:"Mest snö i Sverige", ic:"snow", c:"var(--snow)"}, '<div class="muted">'+msg+'</div>'+(s||S.noMcp?"":skel(3)));
+    return card({k:"Mest nysnö i Sverige", title:"Mest snö i Sverige", ic:"snow", c:"var(--snow)"}, '<div class="muted">'+msg+'</div>'+(s||S.noMcp?"":skel(3)));
   }
   const tabs = [["p1","Idag"],["p3","3 dygn"],["p7","7 dygn"],["f3","Kommer"]], key = S.snowTab, any = s.rows.some(r => r[key] >= .5);
   const fall = card({title:"Mest nysnö i Sverige", ic:"snow", c:"var(--snow)"}, '<div class="seg" style="margin-bottom:10px">'+tabs.map(t => '<button type="button" data-act="snowtab" data-v="'+t[0]+'" aria-pressed="'+(key===t[0])+'">'+t[1]+'</button>').join("")+'</div>'+
@@ -2585,11 +2620,11 @@ function standings(){
 }
 function bajenCards(){
   const h = hamEvents(), rows = standings(), me = rows && rows.find(r => r.id === "2495");
-  if (!h.team && !h.fixtures.length && !rows) return card({title:"Hammarby IF", ic:"ball", cls:"bajen"}, '<div class="muted">'+(S.noMcp?"Matchdata visas när appen är ansluten till Homey.":"Väntar på matchdata från ESPN via Homey.")+'</div>');
+  if (!h.team && !h.fixtures.length && !rows) return card({k:"ham", title:"Hammarby IF", ic:"ball", cls:"bajen"}, '<div class="muted">'+(S.noMcp?"Matchdata visas när appen är ansluten till Homey.":"Väntar på matchdata från ESPN via Homey.")+'</div>');
   const ev = h.live || h.next;
   let hero = ev ? matchBlock(ev, "swe.1") : '<div class="muted" style="text-align:center;padding:8px 0">Ingen kommande match i schemat just nu.</div>';
   if (me) hero += '<div class="tiles" style="margin-top:16px;grid-template-columns:repeat(4,1fr)">'+[["Plats",me.rank+":a"],["Poäng",me.p],["V–O–F",me.w+"–"+me.d+"–"+me.l],["Målskillnad",me.gd]].map(x => '<div class="tile" style="background:rgba(255,255,255,.12);padding:8px"><div class="k" style="color:#cdeedd">'+x[0]+'</div><div class="v num" style="font-size:18px">'+esc(x[1])+'</div></div>').join("")+'</div>';
-  let out = card({title:"Hammarby IF · Allsvenskan", ic:"ball", cls:"bajen", right:h.live?'<span class="live">LIVE</span>':''}, hero);
+  let out = card({k:"ham", title:"Hammarby IF · Allsvenskan", ic:"ball", cls:"bajen", right:h.live?'<span class="live">LIVE</span>':''}, hero);
   if (h.last && h.last !== h.live) out += card({title:"Senaste matchen", ic:"ball", cls:"bajen"}, matchBlock(h.last, "swe.1"));
   const up = h.upcoming.slice(ev && !h.live ? 1 : 0, 6);
   if (up.length) out += card({title:"Fler matcher framåt", ic:"cal"}, '<div class="list">'+up.map(e => { const c = compOf(e), opp = c.competitors.find(x => !isHam(x)), home = (c.competitors.find(isHam)||{}).homeAway === "home", t = Date.parse(e.date); return '<button type="button" class="li" '+mAttr(e, "swe.1")+'><span class="xs muted" style="width:86px">'+dShort.format(t)+'</span><span class="grow ellip"><b>'+(home?"Hemma":"Borta")+'</b> mot '+esc(opp && (opp.team.shortDisplayName||opp.team.displayName))+'</span><b class="num">'+tFmt.format(t)+'</b></button>'; }).join("")+'</div>');
@@ -2638,7 +2673,7 @@ function sweFollow(){
 }
 function sweCard(){
   const d = sweData(), tm = d.team;
-  if (!tm && !d.evs.length) return card({title:"Sverige herr", ic:"ball", cls:"swe"}, '<div class="muted">'+(S.noMcp?"Landslaget visas när appen är ansluten till Homey.":"Väntar på landslagets matcher från ESPN via Homey.")+'</div>');
+  if (!tm && !d.evs.length) return card({k:"swe", title:"Sverige herr", ic:"ball", cls:"swe"}, '<div class="muted">'+(S.noMcp?"Landslaget visas när appen är ansluten till Homey.":"Väntar på landslagets matcher från ESPN via Homey.")+'</div>');
   let b = d.ev ? matchBlock(d.ev, lgOf(d.ev)) : '<div class="muted" style="text-align:center;padding:8px 0">Ingen landskamp i schemat just nu.</div>';
   const rec = tm && tm.record && tm.record.items && tm.record.items[0], g = n => { const s = rec && (rec.stats||[]).find(x => x.name === n); return s ? s.value : null; };
   if (rec){
@@ -2652,7 +2687,7 @@ function sweCard(){
   const more = d.evs.filter(e => e !== d.ev && stOf(e) !== "post").slice(0,5);
   if (more.length) b += '<div class="lbl" style="color:#d6e8f7">Fler landskamper</div><div class="list">'+more.map(e => { const c = compOf(e) || {competitors:[]}, opp = c.competitors.find(x => !isSwe(x)), home = (c.competitors.find(isSwe)||{}).homeAway === "home", t = Date.parse(e.date); return '<button type="button" class="li" '+mAttr(e)+' style="border-color:rgba(255,255,255,.15)"><span class="xs muted" style="width:86px">'+dShort.format(t)+'</span><span class="grow ellip"><b>'+(home?"Hemma":"Borta")+'</b> mot '+esc(opp ? land(opp.team.shortDisplayName||opp.team.displayName) : "?")+'<div class="xs muted">'+esc(d.compOfEv(e))+'</div></span><b class="num">'+tFmt.format(t)+'</b></button>'; }).join("")+'</div>';
   b += '<div class="row" style="margin-top:14px"><span class="grow small muted">Led-listerna, överskåpet och discgolfhyllan blinkar gult och blått i 30 sekunder när Sverige gör mål.</span><button type="button" class="btn" data-act="flow" data-type="advanced" data-id="500683b2-c572-4de0-b3cf-716be7b8e6b4" data-done="Lamporna blinkar i 30 sekunder">Testa</button></div>';
-  return card({title:"Sverige herr"+(d.comp?" · "+d.comp:""), ic:"ball", cls:"swe", right:d.ev && stOf(d.ev) === "in" ? '<span class="live">LIVE</span>' : ''}, b);
+  return card({k:"swe", title:"Sverige herr"+(d.comp?" · "+d.comp:""), ic:"ball", cls:"swe", right:d.ev && stOf(d.ev) === "in" ? '<span class="live">LIVE</span>' : ''}, b);
 }
 const lagetCache = {};
 function parseLaget(html){
@@ -3156,7 +3191,7 @@ function render(){
   if (S.cfgLocal && JSON.stringify(S.cfgLocal) === (S.vars[VAR.cfg]||{}).value) S.cfgLocal = null;
   if (S.pendingDevs && Date.now() >= S.holdUntil){ indexDevices(S.pendingDevs); S.pendingDevs = null; }
   const main = $("#main"), keep = {}; main.querySelectorAll("[data-keep]").forEach(e => keep[e.dataset.keep] = [e.scrollLeft, e.scrollTop]);
-  let html; try { html = S.showCfg ? settingsCard() : (VIEWFN[S.view]||viewHem)(); } catch(e){ html = '<div class="banner warn"><div>Den här vyn kunde inte ritas: '+esc(e.message)+'</div></div>'; if (window.console) console.error(e); }
+  let html; try { html = S.showCfg ? settingsCard() : pageApply(S.view, (VIEWFN[S.view]||viewHem)()); } catch(e){ html = '<div class="banner warn"><div>Den här vyn kunde inte ritas: '+esc(e.message)+'</div></div>'; if (window.console) console.error(e); }
   const vi = VIEWS.findIndex(v => v[0] === S.view);
   if (vi >= 0) html = html.replace('<h1 class="vt">', '<h1 class="vt"><span class="no num">'+String(vi+1).padStart(2,"0")+'</span>');
   main.innerHTML = banner() + html + '<div class="pager" aria-hidden="true">'+VIEWS.map((v,i) => '<i'+(i===vi?' class="on"':'')+'></i>').join("")+'</div>';
@@ -3202,6 +3237,7 @@ function route(){
   const h = (location.hash||"").replace("#",""), v = VIEWFN[h] ? h : "hem"; if (v === S.view) return;
   const dir = vIdx(v) > vIdx(S.view) ? "in-l" : "in-r", main = $("#main");
   if (v !== "hem") S.homeShow = null;
+  if (S.pageShow && S.pageShow.v !== v) S.pageShow = null;
   S.view = v; S.confirmDisarm = false; S.dragging = false; render(); window.scrollTo(0,0);
   main.style.transform = ""; main.classList.remove("in-l","in-r"); void main.offsetWidth; main.classList.add(dir);
 }
@@ -3211,6 +3247,7 @@ function jump(to){
   if (to === "sheet:quiet"){ S.sheet = {kind:"quiet"}; renderSheet(); return; }
   const p = to.replace("#","").split("/"), other = p[0] !== S.view;
   if (p[0] === "hem" && homeCfg().h.includes(p[1])){ S.homeShow = p[1]; if (!other) render(); }  /* dolt kort visas när en varning pekar på det */
+  if (p[0] !== "hem" && p[1] && pageCfg(p[0]).h.length){ const d = pageDom(VIEWFN[p[0]]()), e = d && d.cards.find(x => x.id === "c-"+p[1] || x.querySelector("#c-"+p[1])); if (e && pageCfg(p[0]).h.includes(cardKey(e))){ S.pageShow = {v:p[0], k:cardKey(e)}; if (!other) render(); } }
   if (other) location.hash = p[0];
   let n = 0; const go = () => {
     const e = S.view === p[0] && document.getElementById("c-"+p[1]); if (!e){ if (n++ < 20) setTimeout(go, 50); return; }
@@ -3384,6 +3421,10 @@ document.addEventListener("click", e => {
   else if (a === "homesheet"){ S.sheet = {kind:"home"}; renderSheet(); }
   else if (a === "homemove") homeMove(b.dataset.k, Number(b.dataset.v));
   else if (a === "homehide"){ const c = homeCfg(), k = b.dataset.k; homeSave(c.o, c.h.includes(k) ? c.h.filter(x => x !== k) : c.h.concat([k])); }
+  else if (a === "pagesheet"){ S.sheet = {kind:"page", v:b.dataset.v}; renderSheet(); }
+  else if (a === "pagemove") pageMove(S.sheet.v, b.dataset.k, Number(b.dataset.v));
+  else if (a === "pagehide"){ const v = S.sheet.v, c = pageCfg(v), k = b.dataset.k; S.pageShow = null; pageSave(v, c.o, c.h.includes(k) ? c.h.filter(x => x !== k) : c.h.concat([k])); }
+  else if (a === "pagereset") pageSave(S.sheet.v, null, []);
   else if (a === "homereset") homeSave(null, []);
   else if (a === "kidstart"){ tvLS.set(KID_KEY, tvLS.get(KID_KEY, false) !== true); renderSheet(); }
   else if (a === "nbser"){ S.nbSer = b.dataset.v; render(); }
