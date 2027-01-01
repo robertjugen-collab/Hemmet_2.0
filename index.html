@@ -637,7 +637,7 @@ async function boot(){
     try { tvTick(); } catch(e){}
     render(); if (S.sheet && /^(ski|bus|wx|el|tv|tvs|tvp)$/.test(S.sheet.kind)) renderSheet();
   }, {refetchInterval:300000, cache:{staleTime:240000, gcTime:3600000}});
-  try { mcp.watchTool(GCAL, "list_events", {orderBy:"startTime", pageSize:12}, ev => {
+  try { mcp.watchTool(GCAL, "list_events", {orderBy:"startTime", pageSize:50}, ev => {
     if (ev.type === "data"){ const p = parseLoose(ev.result.payload)||{}; S.cal = p.events || p.items || (Array.isArray(p)?p:[]); delete S.err.cal; } else S.err.cal = ev.error;
     render();
   }, {refetchInterval:900000, cache:{staleTime:600000, gcTime:3600000}}); } catch(e){ S.err.cal = {code:"server_not_connected"}; }
@@ -772,21 +772,6 @@ function busCard(){
     d && d.length ? '<button type="button" class="rowbtn" style="display:block;width:100%" data-act="bussheet" aria-label="Fler avgångar">'+b+'</button>' : b);
 }
 /* ---------- calendar + matches ---------- */
-function agendaCard(){
-  const items = [], now = Date.now();
-  (S.cal||[]).forEach(e => { const s = e.start||{}, allDay = !!s.date && !s.dateTime, t = Date.parse(s.dateTime || s.date+"T00:00:00"); if (!isNaN(t) && t > now - (allDay?86400000:3600000)) items.push({t, allDay, title:e.summary||"(utan titel)", sub:e.location||"", c:"var(--info)"}); });
-  hamEvents().upcoming.slice(0,3).forEach(ev => { const c = compOf(ev), opp = c && c.competitors.find(x => !isHam(x)), home = c && (c.competitors.find(isHam)||{}).homeAway === "home"; if (opp) items.push({t:Date.parse(ev.date), title:"Hammarby – "+(opp.team.shortDisplayName||opp.team.displayName), sub:(home?"Hemma":"Borta")+" · Allsvenskan", c:"#14a35b", match:1}); });
-  { const sw = sweData(); sw.evs.filter(e => stOf(e) !== "post" && Date.parse(e.date) > now - 3*3600000).slice(0,3).forEach(e => { const c = compOf(e), opp = c && c.competitors.find(x => !isSwe(x)), home = c && (c.competitors.find(isSwe)||{}).homeAway === "home"; if (opp) items.push({t:Date.parse(e.date), title:"Sverige – "+land(opp.team.shortDisplayName||opp.team.displayName), sub:(home?"Hemma":"Borta")+" · "+sw.compOfEv(e), c:"#fecc02", match:1}); }); }
-  items.sort((a,b) => a.t-b.t);
-  const rel = t => { const d = Math.round((new Date(new Date(t).toDateString()) - new Date(new Date().toDateString()))/86400000); return d === 0 ? "Idag" : d === 1 ? "Imorgon" : dShort.format(t); };
-  let b = items.length ? '<div class="list">'+items.slice(0,8).map(x => '<div class="li"><span style="width:4px;align-self:stretch;border-radius:2px;background:'+x.c+';box-shadow:0 0 8px '+x.c+'"></span><span style="width:76px" class="small"><b>'+rel(x.t)+'</b><div class="muted num">'+(x.allDay?"Heldag":tFmt.format(x.t))+'</div></span><span class="grow" style="min-width:0"><div class="ellip" style="font-weight:600">'+esc(x.title)+'</div>'+(x.sub?'<div class="xs muted ellip">'+esc(x.sub)+'</div>':'')+'</span></div>').join("")+'</div>' : '<div class="muted">Inget inbokat den närmaste tiden.</div>';
-  const loc = LOCAL.map(t => { const d = parseLaget((S.vars[t.v]||{}).value); return d && d.next ? '<div class="li"><span style="width:4px;align-self:stretch;border-radius:2px;background:'+t.c+'"></span><span class="grow" style="min-width:0"><div class="ellip" style="font-weight:600">'+esc(t.title)+' – '+esc(d.next.opp)+'</div><div class="xs muted ellip">'+esc(d.next.when)+(d.next.place?" · "+esc(d.next.place):"")+'</div></span></div>' : ""; }).join("");
-  if (loc) b += '<div class="lbl">Lagens nästa matcher</div><div class="list">'+loc+'</div>';
-  if (S.local) b += '<div class="note">Kalendern visas bara när appen öppnas i Claude. Här visas matcherna.</div>';
-  else if (S.err.cal) b += '<div class="note">Google Kalender är inte ansluten här ännu, så bara matcherna visas. Godkänn kalendern när Claude frågar.</div>';
-  else if (!S.cal && !S.noMcp) b += '<div class="note">Hämtar kalendern…</div>';
-  return card({title:"Kalender och matcher", ic:"cal", c:"var(--pink)"}, b);
-}
 /* ---------- spot price + smart charging ---------- */
 let spotMemo = {k:null, d:null};
 function spot(){
@@ -1087,6 +1072,8 @@ function renderSheetBody(){
   if (S.sheet.kind === "match"){ host.innerHTML = matchSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "lmatch"){ host.innerHTML = lmatchSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "uh" || S.sheet.kind === "uhadd"){ const h = S.sheet.kind === "uh" ? uhSheet() : uhAddSheet(); if (!h) S.sheet = null; host.innerHTML = h; if (h) bindSheetDrag(); return; }
+  if (S.sheet.kind === "man"){ host.innerHTML = monthSheet(); bindSheetDrag(); return; }
+  if (S.sheet.kind === "min"){ host.innerHTML = minSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "not"){ host.innerHTML = notSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "home"){ host.innerHTML = homeSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "quiet"){ host.innerHTML = quietSheet(); bindSheetDrag(); return; }
@@ -1202,6 +1189,7 @@ function alerts(){
   const z = (dev(DEV.zaptec)||{}).state; if (z && z["alarm_generic.car_connected"] && (z.measure_power||0) < 100 && z.evcharger_charging_state !== "plugged_in_paused") add("info","Cupran är inkopplad men laddar inte","#maskiner/bil");
   const fh = hourOf(Date.now()), fz = fh >= 15 || fh < 10 ? frost() : null; if (fz){ if (fz.ice) add("warn", frostIce(fz), "#vader/frost"); if (fz.snow >= 3) add("warn", "Ungefär "+f0(fz.snow)+" cm snö väntas till kl 10", "#vader/frost"); if (!fz.ice && fz.scr) add("info", (fz.morning ? "Frost i morse, " : "Frost till i morgon bitti, ")+frostDeg(fz.min)+". Bilrutan kan behöva skrapas.", "#vader/frost"); }
   const wa = wxAge(); if (wa != null && wa > 4) add("info", "Väderprognosen är "+f0(wa)+" timmar gammal, Homey får ingen ny", "#vader/frost");
+  { const e = (getVarJSON(ELK_VAR)||{}).hog; if (e && e.d === dPlus(dayKey(Date.now()), -1)) add("warn", "Huset drog ovanligt mycket el "+(e.n === 1 ? "i går" : "de senaste dagarna")+", ungefär "+f0(e.kwh-e.exp)+" kWh mer än väntat"+(e.n === 1 ? "" : " per dygn"), "#hem/elkoll"); }
   const sy = sysData().filter(x => x.bad && x.n !== "Väderprognos"); if (sy.length) add("info", "Uppdateras inte just nu: "+sy.map(x => x.n+" ("+x.txt+")").join(", "), "#maskiner/sys");
   const ud = uhDue(); if (ud.length) add("warn", "Dags för underhåll: "+ud.map(x => x.n.replace(/^./, c => c.toLowerCase())).join(", "), "#maskiner/uh");
   return out;
@@ -1234,16 +1222,19 @@ function awayInfo(){
 function awayBlock(){
   const w = awayInfo();
   let b = '<div class="row" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)"><span class="grow"><b>Bortaläge</b><div class="small muted">'+
-    (w.on ? (w.since ? "På sedan "+dShort.format(w.since)+" "+tFmt.format(w.since) : "På")+(w.lit ? " · lyser nu i "+esc(w.lit.toLowerCase()) : "") : "Larmar, sänker värmen och tänder lampor slumpvis på kvällen")+'</div></span>'+
+    (w.on ? (w.since ? "På sedan "+dShort.format(w.since)+" "+tFmt.format(w.since) : "På")+(w.lit ? " · lyser nu i "+esc(w.lit.toLowerCase()) : "") : "Larmar, sänker värmen, tänder lampor på kvällen och skickar en kvällsrapport")+'</div></span>'+
     '<button type="button" class="sw'+(w.on?" on":"")+'" role="switch" aria-checked="'+w.on+'" aria-label="Bortaläge" data-act="'+(w.on?"away-off":"away-ask")+'"><i></i></button></div>';
-  if (S.confirmAway) b += '<div class="banner warn" style="margin:10px 0 0"><div class="grow">Huset larmas, värmen sänks till 17° i hallen och 18° på toaletten. Starta bortaläge?</div><button type="button" class="btn pri" data-act="away-on">Starta</button><button type="button" class="btn" data-act="away-cancel">Avbryt</button></div>';
+  if (S.confirmAway) b += '<div class="banner warn" style="margin:10px 0 0;flex-wrap:wrap"><div class="grow" style="min-width:220px">Huset larmas, värmen sänks till 17° i hallen och 18° på toaletten. Starta bortaläge?'+backField()+'</div><button type="button" class="btn pri" data-act="away-on">Starta</button><button type="button" class="btn" data-act="away-cancel">Avbryt</button></div>';
+  if (w.on) b += backRow();
   return b;
 }
 async function setAway(on, btn){
   S.confirmAway = false;
   if (!S.mcp){ toast("Öppna appen i Claude eller anslut till Homey först."); render(); return; }
+  const back = on ? inBack() : null; if (on && back && back <= Date.now()){ S.confirmAway = true; toast("Välj en hemkomst som ligger framåt i tiden."); render(); return; }
   S.awayLocal = on; render();
   try {
+    await setVar(HEM_VAR, JSON.stringify(back ? {back} : {})); S.awayV = "";
     await setVar(AWAY_VAR, on);
     await S.mcp.callTool(HOMEY, "start_flow", {flowId:AWAY_FLOW, flowType:"advanced"});
     toast(on ? "Bortaläget är på. Trevlig resa!" : "Bortaläget är av. Välkommen hem!");
@@ -1293,7 +1284,7 @@ function elMonthCard(){
   const ytd = (yy, f) => { let s = 0, n = 0; for (let m = 0; m <= now.getMonth(); m++){ const v = (M[key(yy,m)]||{})[f]; if (v != null){ s += v; n++; } } return n ? s : null; };
   const ia = ytd(y,"imp"), ib = ytd(y-1,"imp");
   const tot = ia != null ? '<div class="note">Hittills i år har ni köpt '+f0(ia)+' kWh'+(ib ? ', '+(ia <= ib ? f0((ib-ia)/ib*100)+' % mindre' : f0((ia-ib)/ib*100)+' % mer')+' än samma period '+(y-1) : '')+'. Kostnaden är spotpriset gånger förbrukningen, utan nätavgift och skatt, och finns bara för tider då Homey sparat elpriset. Siffrorna kommer från Homeys mätarloggar, så glapp i loggarna blir glapp här.</div>' : '';
-  return card({title:"El per månad", ic:"bolt", c:"var(--warn)", right:btn}, svg+tiles+tot);
+  return card({title:"El per månad", ic:"bolt", c:"var(--warn)", right:btn}, svg+tiles+'<button type="button" class="btn" style="width:100%;margin-top:12px" data-act="mansheet" data-v="'+key(y, sel)+'">Månadsrapport</button>'+tot);
 }
 const VAR_ALH = "dd91a7f4-85fc-4f43-99fb-8b89ccc5315f";
 const VAR_TEMPH = "077b83cb-0210-4d9c-8034-7949d5a0256c";
@@ -1516,7 +1507,7 @@ function forgotOff(b){
   setCaps(m, [f.L.length ? (f.L.length > 1 ? "Släckte "+f.L.length+" lampor" : "Släckte lampan") : "", f.floor != null ? "golvvärmen är sänkt" : ""].filter(Boolean).join(", ").replace(/^./, c => c.toUpperCase()), b);
 }
 /* ---------- egna val för Hem, sparas på den här enheten ---------- */
-const HOME = [["morgon","Morgonkort, kl. 6–9",() => morningCard()],["kvall","Kvällskoll, från kl. 21",() => eveningCard()],["buss","Bussen vid Tullen",busCard],["snabb","Snabbval",quickCard],["koll","Att hålla koll på",watchCard],["kal","Kalender och matcher",agendaCard],["larm","Larm",alarmCard],["kam","Kameror",cameraCard],["genv","Genvägar",shortcutsCard],["el","El just nu",energyCard],["pris","Elpriset",priceChartCard],["tvatt","Tvätt och disk",washCard],["vecka","Veckans energi",weekCard],["elhist","Elförbrukning över tid",powerHistCard],["elman","El per månad",elMonthCard]];
+const HOME = [["morgon","Morgonkort, kl. 6–9",() => morningCard()],["kvall","Kvällskoll, från kl. 21",() => eveningCard()],["buss","Bussen vid Tullen",busCard],["snabb","Snabbval",quickCard],["koll","Att hålla koll på",watchCard],["manad","Månadsrapport, 1–7 varje månad",() => monthCard()],["kal","Familjens vecka",() => agendaCard()],["larm","Larm",alarmCard],["kam","Kameror",cameraCard],["genv","Genvägar",shortcutsCard],["el","El just nu",energyCard],["pris","Elpriset",priceChartCard],["tvatt","Tvätt och disk",washCard],["vecka","Veckans energi",weekCard],["elkoll","Husets el mot vädret",() => elkollCard()],["elhist","Elförbrukning över tid",powerHistCard],["elman","El per månad",elMonthCard]];
 const HOME_KEY = "lilltjara.home", KID_KEY = "lilltjara.barn";
 function homeCfg(){
   if (!S.home){ const c = tvLS.get(HOME_KEY, null) || {}; S.home = {o:Array.isArray(c.o) ? c.o : null, h:Array.isArray(c.h) ? c.h : []}; }
@@ -1533,19 +1524,18 @@ function homeSheet(){
     '<div class="list" style="margin-top:8px">'+c.o.map((k,i) => { const on = !c.h.includes(k); return '<div class="li"><span class="grow'+(on ? "" : " muted")+'" style="font-weight:600">'+nm(k)+(k === "koll" ? '<div class="xs muted" style="font-weight:400">Syns bara när något behöver ses över</div>' : '')+'</span>'+mv(k, -1, !i)+mv(k, 1, i === c.o.length-1)+
       (k === "koll" ? '<span style="width:50px"></span>' : '<button type="button" class="sw" role="switch" aria-checked="'+on+'" data-act="homehide" data-k="'+k+'" aria-label="Visa '+nm(k)+'"></button>')+'</div>'; }).join("")+'</div>'+
     (c.own ? '<button type="button" class="btn" style="width:100%;margin-top:14px" data-act="homereset">Återställ till det vanliga</button>' : '')+
-    '<div class="lbl">Barnvyn</div><div class="row"><span class="grow"><b>Starta i barnvyn</b><div class="xs muted">Bra på barnens egen platta eller telefon</div></span><button type="button" class="sw" role="switch" aria-checked="'+kid+'" data-act="kidstart" aria-label="Starta i barnvyn"></button></div>');
+    '<div class="lbl">Min sida</div><div class="row"><span class="grow"><b>Öppna appen på Min sida</b><div class="xs muted">Eget rum, lampor, buss, lag och musik på en sida</div></span><button type="button" class="sw" role="switch" aria-checked="'+kid+'" data-act="kidstart" aria-label="Öppna appen på Min sida"></button></div>');
 }
 function watchCard(){
   const a = S.devices ? alerts() : [];
   return a.length ? card({title:"Att hålla koll på", ic:"alert", c:"var(--warn)", right:'<span class="pill warn num">'+a.length+'</span>'}, '<div class="list">'+a.map(x => '<'+(x.href?'button type="button" data-act="jump" data-to="'+x.href+'" style="width:100%;text-align:left"':'div')+' class="li"><span class="dot '+(x.cls==="info"?"":x.cls)+'" style="'+(x.cls==="info"?"background:var(--info)":"")+'"></span><span class="grow">'+esc(x.text)+'</span></'+(x.href?"button":"div")+'>').join("")+'</div>') : "";
 }
 function viewHem(){
-  const c = homeCfg(), fn = k => HOME.find(x => x[0] === k)[2](), foot = '<div class="btnrow" style="margin-top:16px"><button type="button" class="btn" data-act="homesheet">'+ic("gear",16)+'Ändra korten på Hem</button><a class="btn" href="#barn">'+ic("ball",16)+'Barnvy</a></div>';
+  const c = homeCfg(), fn = k => HOME.find(x => x[0] === k)[2](), foot = '<div class="btnrow" style="margin-top:16px"><button type="button" class="btn" data-act="homesheet">'+ic("gear",16)+'Ändra korten på Hem</button><a class="btn" href="#barn">'+ic("home",16)+'Min sida</a></div>';
   if (c.own) return '<div class="grid">'+heroCard()+forgotCard()+c.o.filter(k => !c.h.includes(k) || S.homeShow === k).map(fn).join("")+'</div>'+foot;
-  return '<div class="grid"><div class="stack">'+heroCard()+forgotCard()+morningCard()+eveningCard()+busCard()+quickCard()+'</div><div class="stack">'+watchCard()+agendaCard()+alarmCard()+cameraCard()+shortcutsCard()+'</div><div class="stack">'+energyCard()+priceChartCard()+washCard()+weekCard()+powerHistCard()+elMonthCard()+'</div></div>'+foot;
+  return '<div class="grid"><div class="stack">'+heroCard()+forgotCard()+morningCard()+eveningCard()+busCard()+quickCard()+'</div><div class="stack">'+watchCard()+monthCard()+agendaCard()+alarmCard()+cameraCard()+shortcutsCard()+'</div><div class="stack">'+energyCard()+priceChartCard()+washCard()+weekCard()+elkollCard()+powerHistCard()+elMonthCard()+'</div></div>'+foot;
 }
-/* ---------- barnvy: lampor, musik, buss och matcher ---------- */
-const KID_FAVS = ["30","21","31","32","27","15"];
+/* ---------- min sida: rum, lampor, musik, buss och matcher ---------- */
 function kidMatches(){
   const now = Date.now(), out = [], opp = (ev, me) => ((compOf(ev)||{}).competitors||[]).find(x => !me(x)), old = now - 3*3600000;
   LOCAL.forEach(t => { const d = parseLaget((S.vars[t.v]||{}).value), x = d && d.next && svDate(d.next.when, now); if (x && x.t > old) out.push({t:x.t, a:t.title, b:d.next.opp, p:d.next.place||"", c:t.c}); });
@@ -1553,24 +1543,24 @@ function kidMatches(){
   const s = sweData().evs.filter(x => stOf(x) !== "post" && Date.parse(x.date) > old).sort((x,y) => Date.parse(x.date)-Date.parse(y.date))[0], so = s && opp(s, isSwe); if (so) out.push({t:Date.parse(s.date), a:"Sverige", b:land(so.team.shortDisplayName||so.team.displayName), p:"", c:"#fecc02"});
   return out.filter(x => !isNaN(x.t)).sort((x,y) => x.t-y.t);
 }
-function kidBus(){
+function kidBus(only){
   const now = Date.now(), D = (departures()||[]).filter(x => x.state !== "CANCELLED"), row = ([d, n]) => { const x = D.find(y => y.dir === d && y.t > now - 3e4); if (!x) return ""; const m = Math.max(0, Math.floor((x.t-now)/6e4));
     return '<div class="li"><span class="grow"><b style="font-size:17px">Mot '+n+'</b><div class="small muted num">går '+tFmt.format(x.t)+(x.t-x.sched >= 12e4 ? ", "+f0((x.t-x.sched)/6e4)+" min sen" : "")+'</div></span><span style="text-align:right;line-height:1">'+(m > 90 ? '<span class="big num" style="font-size:34px">'+tFmt.format(x.t)+'</span>' : m ? '<span class="big num" style="font-size:52px;color:var(--'+(m <= 10 ? "warn" : "ink")+')">'+m+'</span><span class="unit">min</span>' : '<span class="big" style="font-size:40px;color:var(--bad)">Nu!</span>')+'</span></div>'; };
-  const b = [[1,"Uppsala"],[2,"Norrtälje"]].map(row).join("");
-  return card({title:"Bussen vid Tullen", ic:"bus", c:"var(--info)", right:'<span class="pill info num">677</span>'}, b ? '<div class="list">'+b+'</div>' : '<div class="muted">Inga fler bussar just nu.</div>');
+  const b = [[1,"Uppsala"],[2,"Norrtälje"]].filter(x => !only || x[0] === only).map(row).join("");
+  return card({title:"Bussen vid Tullen", ic:"bus", c:"var(--info)", right:'<span class="pill info num">677</span>'}, b ? '<div class="list">'+b+'</div><button type="button" class="btn" style="width:100%;margin-top:12px" data-act="bussheet"'+(only ? ' data-dir="'+only+'"' : '')+'>Fler avgångar och påminnelse</button>' : '<div class="muted">Inga fler bussar just nu.</div>');
 }
 function viewBarn(){
-  const back = '<a class="btn" href="#hem" style="margin-left:auto">Vanliga appen</a>', head = '<div class="row" style="margin-bottom:14px"><div><div class="muted">'+greeting()+'!</div><div class="big num" id="clock" style="font-size:44px">'+tFmt.format(new Date())+'</div></div>'+back+'</div>';
+  const c = minCfg(), nm = c.who ? PERS[c.who].n : "", head = '<div class="row" style="margin-bottom:14px;flex-wrap:wrap"><div class="grow"><div class="muted">'+greeting()+(nm ? ", "+nm : "")+'!</div><div class="big num" id="clock" style="font-size:44px">'+tFmt.format(new Date())+'</div></div><button type="button" class="iconbtn" data-act="minsheet" aria-label="Ändra min sida">'+ic("gear",18)+'</button><a class="btn" href="#hem">Vanliga appen</a></div>';
   if (!S.devices) return head+card({}, skel(4));
-  const L = lights().filter(d => zoneOf(d) !== "Trädgård" && !ownTimer(d)).sort((a,b) => zoneOf(a).localeCompare(zoneOf(b),"sv") || a.name.localeCompare(b.name,"sv"));
-  const lamps = card({title:"Lampor", ic:"bulb", c:"var(--lamp)"}, '<div class="kids">'+L.map(d => { const on = !!d.state.onoff; return '<button type="button" class="kid-b'+(on ? " on" : "")+'" style="--k:'+(lampCss(d)||"var(--lamp)")+'" data-act="toggle" data-id="'+d.id+'" data-cap="onoff" aria-pressed="'+on+'">'+ic("bulb",34)+'<b>'+esc(d.name)+'</b><span class="xs">'+esc(zoneOf(d))+'</span></button>'; }).join("")+'</div>');
+  const p = minPick(c), L = p.lamps, who = c.who ? "" : card({title:"Vems sida är det här?", ic:"home", c:"var(--accent)"}, minWho(c)+'<div class="note">Sparas på den här enheten. Ändra när som helst med kugghjulet.</div>');
+  const lamps = L.length ? card({title:"Lampor", ic:"bulb", c:"var(--lamp)"}, '<div class="kids">'+L.map(d => { const on = !!d.state.onoff; return '<button type="button" class="kid-b'+(on ? " on" : "")+'" style="--k:'+(lampCss(d)||"var(--lamp)")+'" data-act="toggle" data-id="'+d.id+'" data-cap="onoff" aria-pressed="'+on+'">'+ic("bulb",34)+'<b>'+esc(d.name)+'</b><span class="xs">'+esc(zoneOf(d))+'</span></button>'; }).join("")+'</div>') : "";
   const to = FAV_TO.find(f => f.id === S.favTo) || FAV_TO[0], sp = dev(to.id), pl = sp && sp.state.speaker_playing === true;
   const music = card({title:"Musik", ic:"music", c:"var(--pink)"}, '<div class="seg">'+FAV_TO.map(f => '<button type="button" data-act="favto" data-id="'+f.id+'" aria-pressed="'+(f.id === to.id)+'">'+f.name+'</button>').join("")+'</div>'+
     (sp ? '<div style="text-align:center;margin-top:14px"><b class="ellip" style="display:block;font-size:17px">'+(idle(sp) ? "Tyst just nu" : esc(sp.state.speaker_track))+'</b><div class="small muted ellip">'+(idle(sp) ? "Välj något här nedanför" : (pl ? "Spelar" : "Pausad")+(sp.state.speaker_artist ? " · "+esc(sp.state.speaker_artist) : ""))+'</div></div><div class="row" style="margin-top:12px;justify-content:center">'+ctrls(sp, true)+'</div>'+volRow(sp) : '')+
-    '<div class="kids" style="margin-top:14px">'+KID_FAVS.map(i => FAVS.find(f => f[0] === i)).filter(Boolean).map(f => '<button type="button" class="kid-b m" data-act="fav" data-id="'+f[0]+'" data-label="'+esc(f[1])+'">'+ic(f[2] === "r" ? "music" : "play",28)+'<b>'+esc(f[1])+'</b></button>').join("")+'</div>');
-  const M = kidMatches(), dd = t => { const n = Math.round((Date.parse(ymd(t)) - Date.parse(ymd()))/864e5); return n === 0 ? "Idag" : n === 1 ? "Imorgon" : n > 1 ? dShort.format(t)+", om "+n+" dagar" : "Igår"; };
+    '<div class="kids" style="margin-top:14px">'+FAVS.filter(f => p.fav.includes(f[0])).map(f => '<button type="button" class="kid-b m" data-act="fav" data-id="'+f[0]+'" data-label="'+esc(f[1])+'">'+ic(f[2] === "r" ? "music" : "play",28)+'<b>'+esc(f[1])+'</b></button>').join("")+'</div>');
+  const lag = {}, M = famMatches().filter(x => p.teams.includes(x.k) && (lag[x.k] = (lag[x.k]||0)+1) <= 2).slice(0,6), dd = t => { const n = Math.round((Date.parse(ymd(t)) - Date.parse(ymd()))/864e5); return n === 0 ? "Idag" : n === 1 ? "Imorgon" : n > 1 ? dShort.format(t)+", om "+n+" dagar" : "Igår"; };
   const games = card({title:"Nästa matcher", ic:"ball", c:"var(--ok)"}, M.length ? '<div class="list">'+M.map(x => '<div class="li"><span style="width:6px;align-self:stretch;border-radius:3px;background:'+x.c+'"></span><span class="grow"><b style="font-size:16px">'+esc(x.a)+' – '+esc(x.b)+'</b><div class="small muted">'+dd(x.t)+' · '+tFmt.format(x.t)+(x.p ? " · "+esc(x.p) : "")+'</div></span></div>').join("")+'</div>' : '<div class="muted">Inga matcher inlagda just nu.</div>');
-  return head+'<div class="grid"><div class="stack">'+lamps+'</div><div class="stack">'+music+'</div><div class="stack">'+kidBus()+games+'</div></div>';
+  return head+who+'<div class="grid"'+(who ? ' style="margin-top:14px"' : '')+'><div class="stack">'+roomCard(c, p)+kidBus(c.bus)+'</div><div class="stack">'+lamps+games+'</div><div class="stack">'+music+'</div></div>';
 }
 
 /* ---------- climate ---------- */
@@ -2883,6 +2873,102 @@ function viewSport(){
   return '<h1 class="vt">Sport</h1><div class="small muted" style="margin:-8px 0 14px">Mest aktuella först. Tryck på en match för mer.</div><div class="grid">'+sportSections().map(s => '<div class="stack" data-sec="'+esc(s.key)+'">'+s.html+'</div>').join("")+'</div>';
 }
 
+/* ---------- husets el mot det väntade vid utetemperaturen ---------- */
+const ELK_VAR = "5b43c74f-7bf7-4fea-ae3e-51ca192156d6", HEM_VAR = "3f10a858-fea1-4ca0-8940-d5482b1d35a9";
+const dPlus = (k, n) => new Date(Date.parse(k+"T12:00:00Z") + n*864e5).toISOString().slice(0,10), noon = k => Date.parse(k+"T12:00:00Z");
+function elkollCard(){
+  const o = {id:"elkoll", title:"Husets el mot vädret", ic:"bolt", c:"var(--accent)"}, j = getVarJSON(ELK_VAR), D = (j && j.days) || {}, ks = Object.keys(D).sort(); if (!ks.length) return card(o, '<div class="muted small">'+(S.noMcp ? "Visas när appen är ansluten till Homey." : "Homey räknar ut det här en gång i timmen. Det syns här snart.")+'</div>');
+  const last = ks[ks.length-1], K = Array.from({length:14}, (_, i) => dPlus(last, i-13)), sel = K.includes(S.elkD) ? S.elkD : last, d = D[sel], hog = j.hog && j.hog.d === last, W = 320, H = 112, bw = W/14, top = Math.max(1, ...K.map(k => D[k] ? Math.max(D[k][0], D[k][2]||0) : 0)), y = v => H-16-v/top*(H-24);
+  const bars = K.map((k, i) => { const x = D[k], X = i*bw, over = x && x[2] && x[0] > x[2]*1.2; return '<g data-act="elkday" data-v="'+k+'" style="cursor:pointer"><rect x="'+X.toFixed(1)+'" y="0" width="'+bw.toFixed(1)+'" height="'+H+'" fill="transparent"/>'+(x ? '<rect x="'+(X+bw*.2).toFixed(1)+'" y="'+y(x[0]).toFixed(1)+'" width="'+(bw*.6).toFixed(1)+'" height="'+(H-16-y(x[0])).toFixed(1)+'" rx="3" fill="'+(over ? "#ffc355" : "#45b2f0")+'" fill-opacity="'+(k === sel ? 1 : .55)+'"/>'+(x[2] ? '<line x1="'+(X+bw*.06).toFixed(1)+'" x2="'+(X+bw*.94).toFixed(1)+'" y1="'+y(x[2]).toFixed(1)+'" y2="'+y(x[2]).toFixed(1)+'" stroke="#e9edff" stroke-width="2"/>' : '') : '')+'<text x="'+(X+bw/2).toFixed(1)+'" y="'+(H-3)+'" font-size="9.5" text-anchor="middle" fill="'+(k === sel ? "#e9edff" : "#8f9dc6")+'" font-weight="'+(k === sel ? 700 : 400)+'">'+(+k.slice(8))+'</text></g>'; }).join("");
+  const diff = d && d[2] ? Math.round(d[0]-d[2]) : null, nm = sel === dPlus(dayKey(Date.now()), -1) ? "I går" : dShort.format(noon(sel)).replace(/^./, c => c.toUpperCase());
+  o.right = '<span class="pill '+(hog ? "warn" : "ok")+'">'+(hog ? "Ovanligt högt" : "Som vanligt")+'</span>';
+  return card(o, '<div class="row" style="align-items:flex-end"><div class="grow"><div class="xs muted">'+nm+(d ? " · "+f1(d[1])+"° ute" : "")+'</div>'+(d ? '<span class="big num" style="font-size:38px">'+f0(d[0])+'</span><span class="unit">kWh</span>' : '<span class="muted">Inga värden</span>')+'</div>'+(diff != null ? '<div style="text-align:right"><div class="mid num">'+(diff > 0 ? "+" : diff < 0 ? "−" : "±")+Math.abs(diff)+' kWh</div><div class="xs muted">mot väntat '+f0(d[2])+'</div></div>' : '')+'</div>'+
+    '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block;margin:8px 0 6px" role="img" aria-label="Husets el per dygn mot det väntade, två veckor">'+bars+'</svg>'+
+    '<div class="xs muted">Strecket är vad huset brukar dra när det är lika kallt ute. Tryck på en dag.</div><div class="note">Utan bilen, med solelen inräknad. Notis kl. 8.05 om gårdagen sticker ut, minst 20 % över det väntade.</div>');
+}
+/* ---------- familjens vecka ---------- */
+function famMatches(){  /* alla kommande matcher, också de längre fram */
+  const now = Date.now(), old = now - 3*36e5, out = [], opp = (ev, me) => ((compOf(ev)||{}).competitors||[]).find(x => !me(x)), atHome = (ev, me) => (((compOf(ev)||{}).competitors||[]).find(me)||{}).homeAway === "home";
+  LOCAL.forEach(t => { const d = parseLaget((S.vars[t.v]||{}).value), G = (myGames(t)||[]).filter(g => !g.res && g.t > old), x = d && d.next && svDate(d.next.when, now), ute = /^fotboll/i.test(t.sport);
+    G.forEach(g => { const home = g.ownName === g.home, b = home ? g.away : g.home; out.push({k:t.v, t:g.t, a:t.title, b, home, ute, c:t.c, p:d && d.next && sameTeam(d.next.opp, b) && x && dayKey(x.t) === dayKey(g.t) ? d.next.place||"" : ""}); });
+    if (x && x.t > old && !G.some(g => dayKey(g.t) === dayKey(x.t))) out.push({k:t.v, t:x.t, a:t.title, b:d.next.opp, home:null, ute, c:t.c, p:d.next.place||""}); });
+  const h = hamEvents(); [h.live].concat(h.upcoming||[]).filter(Boolean).forEach(e => { const o = opp(e, isHam); if (o) out.push({k:"ham", t:Date.parse(e.date), a:"Hammarby", b:o.team.shortDisplayName||o.team.displayName, home:atHome(e, isHam), c:"#14a35b", p:""}); });
+  sweData().evs.filter(e => stOf(e) !== "post").forEach(e => { const o = opp(e, isSwe); if (o) out.push({k:"swe", t:Date.parse(e.date), a:"Sverige", b:land(o.team.shortDisplayName||o.team.displayName), home:atHome(e, isSwe), c:"#fecc02", p:""}); });
+  const sedd = {}; return out.filter(x => { const id = x.k+x.t; if (isNaN(x.t) || x.t < old || sedd[id]) return false; sedd[id] = 1; return true; }).map(x => /^TBD/i.test(x.b) ? Object.assign(x, {b:"motståndare inte klar"}) : x).sort((a,b) => a.t-b.t);
+}
+const gTxt = v => f0(v).replace("-", "−").replace(/^−0$/, "0")+"°";
+function dayWx(k, from, to){  /* väder en viss dag mellan två timmar */
+  const w = (wxData()||{}).hourly; if (!w || !Array.isArray(w.time)) return null;
+  const I = w.time.map((t,i) => i).filter(i => w.time[i].slice(0,10) === k && +w.time[i].slice(11,13) >= from && +w.time[i].slice(11,13) <= to && w.temperature_2m[i] != null); if (!I.length) return null;
+  const T = I.map(i => w.temperature_2m[i]), wet = I.filter(i => ((w.precipitation||[])[i]||0) >= .1), sn = wet.filter(i => ((w.snowfall||[])[i]||0) > 0).length > wet.length/2, cl = I.reduce((s,i) => s+((w.cloud_cover||[])[i]||0), 0)/I.length, lo = gTxt(Math.min(...T)), hi = gTxt(Math.max(...T));
+  return {t:lo === hi ? hi : lo+" till "+hi, wet:wet.length ? (sn ? "snö" : "regn") : "", ic:wet.length ? (sn ? "snowc" : "rain") : cl > 75 ? "cloud" : cl > 25 ? "partly" : "sun"};
+}
+function agendaCard(){
+  const now = Date.now(), today = dayKey(now), K = Array.from({length:7}, (_, i) => dPlus(today, i)), by = {}; K.forEach(k => by[k] = []);
+  (S.cal||[]).forEach(e => { const s = e.start||{}, n = e.end||{}, title = esc(e.summary||"(utan titel)"), sub = e.location ? esc(e.location) : "";
+    if (s.date && !s.dateTime){ const end = n.date && n.date > s.date ? n.date : dPlus(s.date, 1); K.forEach(k => { if (k >= s.date && k < end) by[k].push({t:0, when:"Heldag", title, sub, c:"var(--info)"}); }); return; }
+    const t = Date.parse(s.dateTime||""), t2 = Date.parse(n.dateTime||""); if (isNaN(t)) return; const a = dayKey(t), b = isNaN(t2) || t2 <= t ? a : dayKey(t2-1);
+    K.forEach(k => { if (k < a || k > b || (k === today && (isNaN(t2) ? t + 36e5 : t2) < now)) return; by[k].push({t:k === a ? t : 0, when:k === a ? tFmt.format(t) : "Pågår", title, sub, c:"var(--info)"}); }); });
+  const M = famMatches(); M.forEach(x => { const k = dayKey(x.t); if (!by[k]) return; const h = hourOf(x.t), w = x.ute ? dayWx(k, h, h+1) : null; by[k].push({t:x.t, when:tFmt.format(x.t), title:esc(x.a)+" – "+esc(x.b), sub:[x.home === true ? "Hemma" : x.home === false ? "Borta" : "", esc(x.p||""), w ? w.t+(w.wet ? " och "+w.wet : "")+" vid match" : ""].filter(Boolean).join(" · "), c:x.c}); });
+  const li = x => '<div class="li"><span style="width:4px;align-self:stretch;border-radius:2px;background:'+x.c+'"></span><span class="small num" style="width:52px">'+x.when+'</span><span class="grow" style="min-width:0"><div style="font-weight:600;overflow-wrap:anywhere">'+x.title+'</div>'+(x.sub ? '<div class="xs muted">'+x.sub+'</div>' : '')+'</span></div>';
+  let b = K.map((k, i) => { const w = dayWx(k, i ? 7 : Math.min(21, Math.max(7, hourOf(now))), 21), a = by[k].sort((x,y) => x.t-y.t);
+    return '<div class="row" style="'+(i ? "border-top:1px solid var(--line);margin-top:8px;padding-top:10px" : "")+'"><b class="grow'+(a.length ? "" : " muted")+'">'+(i === 0 ? "Idag" : i === 1 ? "Imorgon" : dShort.format(noon(k)).replace(/^./, c => c.toUpperCase()))+'</b>'+(w ? '<span class="xs muted num">'+w.t+(w.wet ? ", "+w.wet : "")+'</span><span class="muted">'+ic(w.ic,18)+'</span>' : '')+'</div>'+(a.length ? '<div class="list">'+a.map(li).join("")+'</div>' : ''); }).join("");
+  const sen = M.filter(x => dayKey(x.t) > K[6]), lag = {}, nx = sen.filter(x => lag[x.k] ? false : (lag[x.k] = 1)).slice(0,5);
+  if (nx.length) b += '<div class="lbl">Längre fram</div><div class="list">'+nx.map(x => '<div class="li"><span style="width:4px;align-self:stretch;border-radius:2px;background:'+x.c+'"></span><span class="grow" style="min-width:0"><div style="font-weight:600">'+esc(x.a)+' – '+esc(x.b)+'</div><div class="xs muted">'+dShort.format(x.t)+" "+tFmt.format(x.t)+(x.p ? " · "+esc(x.p) : "")+'</div></span></div>').join("")+'</div>';
+  if (S.local) b += '<div class="note">Kalendern visas bara när appen öppnas i Claude. Här visas matcherna.</div>';
+  else if (S.err.cal) b += '<div class="note">Google Kalender är inte ansluten här ännu, så bara matcherna visas. Godkänn kalendern när Claude frågar.</div>';
+  else if (!S.cal && !S.noMcp) b += '<div class="note">Hämtar kalendern…</div>';
+  return card({id:"kal", title:"Familjens vecka", ic:"cal", c:"var(--pink)"}, b);
+}
+/* ---------- månadsrapport ---------- */
+const mName = k => MONL[+k.slice(5)-1], mBack = (k, n) => { const d = new Date(Date.UTC(+k.slice(0,4), +k.slice(5)-1-n, 1)); return d.toISOString().slice(0,7); }, Cap = s => s.replace(/^./, c => c.toUpperCase());
+function monRep(k){
+  const M = (getVarJSON(EL_VAR)||{}).months||{}, E = (getVarJSON(ELK_VAR)||{}).days||{}, f = k => { const m = M[k]; if (!m || m.imp == null) return null; const n = new Date(Date.UTC(+k.slice(0,4), +k.slice(5), 0)).getUTCDate(), D = Object.keys(E).filter(d => d.startsWith(k)).map(d => E[d]), c = carMonth(k); return {imp:m.imp, exp:m.exp, sol:m.sol, cost:m.cost, car:c ? c.k : m.car, carc:c ? c.c : null, temp:D.length >= n*.8 ? D.reduce((s,x) => s+x[1], 0)/D.length : null, hus:D.length >= n*.8 ? D.reduce((s,x) => s+x[0], 0)/D.length : null}; };
+  return {k, m:f(k), p:f(mBack(k,1)), y:f(mBack(k,12)), pk:mBack(k,1)};
+}
+const pct = (a, b) => a == null || !(b > 0) || a > b*3 ? "" : Math.round((a-b)/b*100) === 0 ? "som " : (a > b ? "+" : "−")+Math.abs(Math.round((a-b)/b*100))+" % mot ";
+function monthCard(){
+  const k = mBack(dayKey(Date.now()).slice(0,7), 1), r = S.devices && +dayKey(Date.now()).slice(8) <= 7 ? monRep(k) : null; if (!r || !r.m) return ""; const x = pct(r.m.imp, r.p && r.p.imp);
+  return card({id:"manad", title:"Månadsrapport", ic:"cal", c:"var(--warn)", right:'<span class="pill info">'+Cap(mName(k))+'</span>'}, '<div>Ni köpte <b class="num">'+f0(r.m.imp)+' kWh</b>'+(r.m.cost != null ? ' för cirka <b class="num">'+f0(r.m.cost)+' kr</b>' : '')+(x ? ', '+x+mName(r.pk) : '')+'.</div><button type="button" class="btn" style="width:100%;margin-top:12px" data-act="mansheet" data-v="'+k+'">Visa hela rapporten</button>');
+}
+function monthSheet(){
+  const M = (getVarJSON(EL_VAR)||{}).months||{}, now = dayKey(Date.now()).slice(0,7), ks = Object.keys(M).filter(k => M[k].imp != null && k < now).sort(); if (!ks.length) return sheetFrame("Månadsrapport", "", "", '<div class="muted" style="padding:16px 0">Det finns ingen färdig månad än.</div>');
+  const k = ks.includes(S.manM) ? S.manM : ks[ks.length-1], i = ks.indexOf(k), {m, p, y, pk} = monRep(k), nb = (d, l, t) => { const x = ks[i+d]; return '<button type="button" class="iconbtn" style="width:40px;height:40px;font-size:20px'+(x ? "" : ";opacity:.3")+'" data-act="manm" data-v="'+(x||"")+'" aria-label="'+l+'"'+(x ? "" : " disabled")+'>'+t+'</button>'; };
+  const cmp = f => { const a = p && pct(m[f], p[f]), b = y && pct(m[f], y[f]); return [a ? a+mName(pk) : "", b ? b+k.slice(0,4).replace(/\d+/, v => v-1) : ""].filter(Boolean).join("<br>"); }, tile = (t, v, u, s) => '<div class="tile"><div class="k">'+t+'</div><div class="v num">'+v+'<span class="unit">'+u+'</span></div>'+(s ? '<div class="s">'+s+'</div>' : '')+'</div>';
+  let b = '<div class="row" style="justify-content:space-between;margin:12px 0">'+nb(-1, "Månaden innan", "‹")+'<b style="font-size:18px">'+Cap(mName(k))+' '+k.slice(0,4)+'</b>'+nb(1, "Månaden efter", "›")+'</div><div class="tiles" style="grid-template-columns:1fr 1fr">'+tile("Köpt el", f0(m.imp), "kWh", cmp("imp"))+(m.cost != null ? tile("Kostnad, ca", f0(m.cost), "kr", cmp("cost")) : "")+(m.car >= 1 ? tile("Bilen", f0(m.car), "kWh", m.carc != null ? "cirka "+f0(m.carc)+" kr" : "") : "")+(m.sol >= 1 ? tile("Solel", f0(m.sol), "kWh", cmp("sol")) : "")+(m.exp >= 1 ? tile("Sålt", f0(m.exp), "kWh", cmp("exp")) : "")+(m.temp != null ? tile("Medel ute", f1(m.temp), "°", p && p.temp != null ? f1(p.temp)+"° i "+mName(pk) : "") : "")+(m.hus != null ? tile("Huset per dygn", f0(m.hus), "kWh", "utan bilen") : "")+'</div>';
+  if (m.hus != null && p && p.hus != null && m.temp != null && p.temp != null) b += '<p style="margin:14px 0 0">'+(Math.abs(m.temp-p.temp) < .5 ? "Det var ungefär lika kallt som i "+mName(pk) : "Det var "+f1(Math.abs(m.temp-p.temp))+"° "+(m.temp < p.temp ? "kallare" : "varmare")+" än i "+mName(pk))+', och huset drog '+(Math.abs(m.hus-p.hus) < 1.5 ? "lika mycket" : f0(Math.abs(m.hus-p.hus))+" kWh "+(m.hus > p.hus ? "mer" : "mindre"))+' per dygn.</p>';
+  if (i === ks.length-1){ const a = alerts(); b += '<div class="lbl">Att se över nu</div>'+(a.length ? '<div class="list">'+a.map(x => '<div class="li"><span class="dot '+(x.cls === "info" ? "" : x.cls)+'"></span><span class="grow small">'+esc(x.text)+'</span></div>').join("")+'</div>' : '<div class="small muted">Inget just nu.</div>'); }
+  return sheetFrame("Månadsrapport", "El och bil, från Homeys mätare", "", b+'<div class="note">Kostnaden är spotpris utan moms, elnät, skatt och påslag. Notisen kommer den första varje månad kl. 8.20.</div>');
+}
+/* ---------- bortaläge: hemkomst ---------- */
+const hemBack = () => { const v = (getVarJSON(HEM_VAR)||{}).back; return S.hemLocal !== undefined ? S.hemLocal : typeof v === "number" ? v : null; };
+const locIn = t => new Date(t).toLocaleString("sv-SE",{timeZone:TZ}).replace(" ","T").slice(0,16);
+function inBack(){ const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(S.awayV||""); return m ? zMs(+m[1], m[2]-1, +m[3], +m[4], +m[5]) : null; }
+const backField = () => '<label class="xs muted" style="display:block;margin-top:10px" for="awayback">När kommer ni hem? Värmen höjs ett dygn innan.</label><input id="awayback" type="datetime-local" value="'+esc(S.awayV||"")+'" min="'+locIn(Date.now())+'" style="width:100%;min-height:44px;margin-top:4px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font:inherit;color-scheme:dark">';
+function backRow(){  /* när läget är på */
+  const t = hemBack(); if (S.backEdit) return '<div style="margin-top:10px">'+backField()+'<div class="btnrow" style="margin-top:10px"><button type="button" class="btn pri" data-act="backsave">Spara</button>'+(t ? '<button type="button" class="btn" data-act="backclear">Ta bort tiden</button>' : '')+'<button type="button" class="btn" data-act="backcancel">Avbryt</button></div></div>';
+  return '<div class="row" style="margin-top:8px"><span class="grow small">'+(t ? "Hemkomst "+dShort.format(t)+" "+tFmt.format(t)+'<div class="xs muted">'+(t - 864e5 <= Date.now() ? "Värmen höjs nu" : "Värmen höjs från "+dShort.format(t-864e5))+'</div>' : '<span class="muted">Ingen hemkomst satt, värmen är sänkt tills larmet slås av.</span>')+'</span><button type="button" class="more" data-act="backedit">'+(t ? "Ändra" : "Välj tid")+'</button></div>';
+}
+async function backSave(t){ if (!S.mcp){ toast("Öppna appen i Claude eller anslut till Homey först."); return; } S.hemLocal = t; S.backEdit = false; render(); try { await setVar(HEM_VAR, JSON.stringify(t ? {back:t} : {})); toast(t ? "Hemkomsten är sparad" : "Tiden är borttagen"); invalidate("list_variables", 800); } catch(e){ toast(errText(e)); } setTimeout(() => { S.hemLocal = undefined; render(); }, 8000); }
+/* ---------- min sida, en per ungdom och enhet ---------- */
+const MIN_KEY = "lilltjara.minsida", PERS = {neo:{n:"Neo", room:"Neos Rum"}, enzo:{n:"Enzo", room:"Enzos Rum"}, annan:{n:"", room:""}}, FAV_STD = ["27","31","32","26","43","15"];
+function minCfg(){ const c = tvLS.get(MIN_KEY, null) || {}, arr = x => Array.isArray(x) ? x.map(String) : null; return {who:PERS[c.who] ? c.who : null, lamps:arr(c.lamps), teams:arr(c.teams), fav:arr(c.fav), bus:c.bus === 1 || c.bus === 2 ? c.bus : 0}; }
+function minSet(p){ tvLS.set(MIN_KEY, Object.assign(minCfg(), p)); render(); if (S.sheet) renderSheet(); }
+const minLamps = () => lights().filter(d => zoneOf(d) !== "Trädgård" && !ownTimer(d)).sort((a,b) => zoneOf(a).localeCompare(zoneOf(b),"sv") || a.name.localeCompare(b.name,"sv"));
+const minTeams = () => LOCAL.map(t => [t.v, t.title]).concat([["ham","Hammarby"],["swe","Sverige"]]);
+function minPick(c){ const room = c.who ? PERS[c.who].room : "", all = minLamps(), own = all.filter(d => room && zoneOf(d) === room); return {room, lamps:c.lamps ? all.filter(d => c.lamps.includes(d.id)) : own.length ? own : all, teams:c.teams || minTeams().map(x => x[0]), fav:c.fav || FAV_STD}; }
+function minSheet(){
+  const c = minCfg(), p = minPick(c), sw = (k, id, on, t, sub) => '<div class="li"><span class="grow">'+esc(t)+(sub ? '<div class="xs muted">'+esc(sub)+'</div>' : '')+'</span><button type="button" class="sw" role="switch" aria-checked="'+on+'" data-act="mintog" data-k="'+k+'" data-id="'+esc(id)+'" aria-label="'+esc(t)+'"></button></div>';
+  return sheetFrame("Min sida", "Gäller bara på den här enheten", "", '<div class="lbl">Vems sida?</div>'+minWho(c)+'<div class="lbl">Lampor</div>'+minLamps().map(d => sw("lamps", d.id, p.lamps.includes(d), d.name, zoneOf(d))).join("")+
+    '<div class="lbl">Bussen</div><div class="seg">'+[[0,"Båda"],[1,"Uppsala"],[2,"Norrtälje"]].map(x => '<button type="button" data-act="minbus" data-v="'+x[0]+'" aria-pressed="'+(x[0] === c.bus)+'">'+x[1]+'</button>').join("")+'</div>'+
+    '<div class="lbl">Lag</div>'+minTeams().map(t => sw("teams", t[0], p.teams.includes(t[0]), t[1])).join("")+'<div class="lbl">Musik</div>'+FAVS.map(f => sw("fav", f[0], p.fav.includes(f[0]), f[1])).join("")+
+    '<div class="lbl">Start</div><div class="li"><span class="grow">Öppna appen här<div class="xs muted">Bra på den egna telefonen</div></span><button type="button" class="sw" role="switch" aria-checked="'+(tvLS.get(KID_KEY, false) === true)+'" data-act="kidstart" aria-label="Öppna appen på Min sida"></button></div>');
+}
+const minWho = c => '<div class="seg">'+[["neo","Neo"],["enzo","Enzo"],["annan","Någon annan"]].map(x => '<button type="button" data-act="minwho" data-v="'+x[0]+'" aria-pressed="'+(x[0] === c.who)+'">'+x[1]+'</button>').join("")+'</div>';
+function roomCard(c, p){
+  if (!p.room) return ""; const s = (S.devices||[]).find(d => d.type === "sensor" && zoneOf(d) === p.room && d.state.measure_temperature != null), t = s && s.state.measure_temperature, q = s && quietMin(s), h = hourOf(Date.now()), w = dayWx(dayKey(Date.now()), h, Math.max(h, 21)), o = outTemp();
+  return card({title:"Mitt rum", ic:"home", c:"var(--accent)"}, '<div class="row" style="align-items:flex-end"><div class="grow"><div class="xs muted">Inne</div><span class="big num" style="font-size:38px">'+(t != null ? f1(t)+"°" : "–")+'</span>'+(q ? '<div class="xs muted">Givaren har inte hörts på ett tag</div>' : '')+'</div><div style="text-align:right"><div class="xs muted">Ute</div><div class="mid num">'+(o != null ? f1(o)+"°" : "–")+'</div><div class="xs muted">'+(w ? (w.wet ? Cap(w.wet)+" i dag" : "Uppehåll i dag") : "")+'</div></div></div>');
+}
 /* ---------- systemkoll: när varje källa senast gav färska värden ---------- */
 const SYS_VAR = "b7959b85-7b09-4609-b764-a10695ff460d", CAR_VAR = "0a25ebee-99db-4c7a-9914-dfe3e9159aad", NOT_VAR = "f3daae05-cce2-4cf0-b14e-b26753c9432e", NOT_LOG = "a57f3f4a-ce99-499b-b8b1-9da225b6316d", NOT_REQ = "3d4a1bfa-363d-4010-bdba-37dfede3e31b", NOT_FLOW = "ae533449-5530-4ab0-a8b1-df5db7dc5d38", BUS_VAR = "37d09657-6807-4bd6-b7dd-37c650fde22d";
 const locMs = s => { const n = Date.now(); return Date.parse(String(s).slice(0,16)+":00Z") - (Math.round((Date.parse(new Date(n).toLocaleString("sv-SE",{timeZone:TZ}).replace(" ","T")+"Z") - n)/6e4)*6e4); };  /* svensk klocktid -> ms */
@@ -2902,6 +2988,7 @@ const SRC = [
   ["Nibe över tid", NB_VAR, "634428fb-ce0d-4a30-b4ee-aac3add95582", 45, atOf(NB_VAR)],
   ["Veckans energi", WK_VAR, "8e9cfa92-cda0-4728-8e21-1a03ae0b3e99", 150, atOf(WK_VAR)],
   ["El per månad", EL_VAR, EL_FLOW, 1800, atOf(EL_VAR)],
+  ["Husets el mot vädret", ELK_VAR, "e491b10e-e1db-4319-81ea-7024c45f6eaf", 150, atOf(ELK_VAR)],
   ["Bilens laddning", CAR_VAR, "b9db36ec-03ec-44c4-a733-a7c125766295", 150, atOf(CAR_VAR)],
   ["Batterier", BAT_VAR, "e3e921dc-6a08-4edb-a08a-8ec5236abc01", 150, atOf(BAT_VAR)],
   ["Larmhistorik", VAR_ALH, "35a023d8-4419-4412-b9c3-46f31c8fb59a", 15, atOf(VAR_ALH)]
@@ -2925,10 +3012,10 @@ function sysCard(){
     '<button type="button" class="btn" style="width:100%;margin-top:12px" data-act="sysall">'+(S.sysAll ? "Visa färre" : "Visa alla källor")+'</button>');
 }
 /* ---------- notiser från Homey: på/av, prov och vad som skickats ---------- */
-const NOT_KAT = [["larm","Larm och kameror"],["varm","Kyl och frys för varma",1],["kyl","Kyl- och frysgivare som tystnat",1],["tyst","Övriga givare som tystnat",1],["vader","Väder"],["maskin","Värme och bil"],["ovr","Övrigt"]];
-const NOT_NM = {"Larm: glömt på":"Glömt på när ni gått hemifrån","Kameror: personnotis nattetid":"Person vid huset kl. 22–06","Nibe: larm":"Nibe: kallt vatten, tappad kontakt eller många starter","Väder: frost- och halkvarning":"Frost och halka, kl. 19.10","Zaptec: bil inkopplad men laddar inte":"Bilen är inkopplad men laddar inte","Filterlarm Luftvärmepump":"Luftvärmepumpens filter"};
+const NOT_KAT = [["larm","Larm och kameror"],["varm","Kyl och frys för varma",1],["kyl","Kyl- och frysgivare som tystnat",1],["tyst","Övriga givare som tystnat",1],["vader","Väder"],["el","El och rapporter"],["maskin","Värme och bil"],["ovr","Övrigt"]];
+const NOT_NM = {"Bortaläge: kvällsrapport":"Kvällsrapport när bortaläget är på","El: månadsrapport":"Månadsrapport, den första varje månad","El: ovanligt hög förbrukning":"Huset drar ovanligt mycket el","Larm: glömt på":"Glömt på när ni gått hemifrån","Kameror: personnotis nattetid":"Person vid huset kl. 22–06","Nibe: larm":"Nibe: kallt vatten, tappad kontakt eller många starter","Väder: frost- och halkvarning":"Frost och halka, kl. 19.10","Zaptec: bil inkopplad men laddar inte":"Bilen är inkopplad men laddar inte","Filterlarm Luftvärmepump":"Luftvärmepumpens filter"};
 const notNm = n => NOT_NM[n] || n.replace(/^(Temp-larm|Givarvakt:)\s*/, "").replace(/ tyst$/, "");
-function notData(){ const j = getVarJSON(NOT_VAR), P = S.notPend||{}; return j && Array.isArray(j.f) ? {f:j.f.map(x => ({id:x[0], n:x[1], on:P[x[0]] != null ? P[x[0]] : !!x[2], k:x[3]})), u:j.u||[], res:j.res||{}} : null; }
+function notData(){ const j = getVarJSON(NOT_VAR), P = S.notPend||{}; return j && Array.isArray(j.f) ? {f:j.f.map(x => ({id:x[0], n:x[1], on:P[x[0]] != null ? P[x[0]] : !!x[2], k:x[3], to:(S.notToP||{})[x[0]] || x[5] || []})), u:j.u||[], res:j.res||{}} : null; }
 let notQ = Promise.resolve();
 function notSend(req, done){  /* en begäran i taget, och vänta tills Homey svarat på just den */
   if (!S.mcp){ toast("Öppna appen i Claude med Homey kopplad."); done(false); return; }
@@ -2944,6 +3031,17 @@ function notSet(ids, on){
   S.notPend = S.notPend||{}; ids.forEach(i => S.notPend[i] = on); render(); renderSheet();
   notSend({op:"set", ids, on}, ok => { ids.forEach(i => { if (S.notPend[i] === on) delete S.notPend[i]; }); toast(ok ? (on ? "Notisen är på" : "Notisen är av").replace("Notisen är", ids.length > 1 ? ids.length+" notiser är" : "Notisen är") : "Homey svarade inte, försök igen"); render(); if (S.sheet) renderSheet(); });
 }
+function notDraft(ids){ if (S.notDraft) return S.notDraft; const f = (notData()||{f:[]}).f.filter(x => ids.includes(x.id)); return [...new Set(f.flatMap(x => x.to))]; }
+function notToUi(ids, d){  /* vem som får notisen, och väljaren */
+  const f = d.f.filter(x => ids.includes(x.id)), k = ids.join(","), nm = l => d.u.filter(x => l.includes(x[0])).map(x => x[1]).join(" och ").replace(/ och (?=.* och )/g, ", "), same = f.every(x => x.to.slice().sort().join() === f[0].to.slice().sort().join()); if (!f.length || !f[0].to.length) return "";
+  let h = '<button type="button" class="more" style="margin-top:4px" data-act="nottoopen" data-id="'+k+'" aria-expanded="'+(S.notTo === k)+'">Till '+(same ? esc(nm(f[0].to)||"okänd") : "olika personer")+'</button>';
+  if (S.notTo === k){ const s = notDraft(ids); h += '<div style="margin-top:8px"><div class="seg">'+d.u.map(x => '<button type="button" data-act="nottog" data-id="'+k+'" data-v="'+esc(x[0])+'" aria-pressed="'+s.includes(x[0])+'">'+esc(x[1])+'</button>').join("")+'</div><button type="button" class="btn pri" style="width:100%;margin-top:8px" data-act="notto" data-id="'+k+'"'+(s.length ? "" : " disabled")+'>'+(s.length ? "Skicka till "+esc(nm(s)) : "Välj minst en")+'</button></div>'; }
+  return h;
+}
+function notTo(ids){
+  const u = notDraft(ids); if (!u.length) return; S.notToP = S.notToP||{}; ids.forEach(i => S.notToP[i] = u); S.notTo = null; S.notDraft = null; renderSheet();
+  notSend({op:"to", ids, u}, ok => { ids.forEach(i => { if (S.notToP[i] === u) delete S.notToP[i]; }); toast(ok ? "Mottagarna är ändrade" : "Homey svarade inte, försök igen"); render(); if (S.sheet) renderSheet(); });
+}
 const me = () => tvLS.get("lilltjara.jag", null);
 const whoSeg = (u, sel) => '<div class="seg">'+u.map(x => '<button type="button" data-act="who" data-v="'+esc(x[0])+'" aria-pressed="'+(x[0] === sel)+'">'+esc(x[1])+'</button>').join("")+'</div>';
 const notLog = () => { const l = (getVarJSON(NOT_LOG)||{}).l; return Array.isArray(l) ? l : []; };
@@ -2956,13 +3054,13 @@ function notCard(){
 function notSheet(){
   const d = notData(), l = notLog(), op = S.notOpen||{}; if (!d) return sheetFrame("Notiser", "", "", '<div class="muted" style="padding:16px 0">Väntar på listan från Homey…</div>');
   const sw = (ids, on, t) => '<button type="button" class="sw" role="switch" aria-checked="'+on+'" data-act="notset" data-id="'+ids.join(",")+'" aria-label="'+esc(t)+'"></button>';
-  const row = x => '<div class="li"><span class="grow">'+esc(notNm(x.n))+'</span>'+sw([x.id], x.on, notNm(x.n))+'</div>';
+  const row = x => '<div class="li"><span class="grow">'+esc(notNm(x.n))+'<div>'+notToUi([x.id], d)+'</div></span>'+sw([x.id], x.on, notNm(x.n))+'</div>';
   const body = NOT_KAT.map(([k, t, grp]) => { const a = d.f.filter(x => x.k === k); if (!a.length) return ""; const n = a.filter(x => x.on).length;
-    return grp ? '<div class="li"><span class="grow"><b>'+t+'</b><div class="xs muted">'+n+' av '+a.length+' på · <button type="button" class="more" data-act="notopen" data-k="'+k+'">'+(op[k] ? "Dölj" : "Visa var för sig")+'</button></div></span>'+sw(a.map(x => x.id), n > 0, t)+'</div>'+(op[k] ? '<div style="padding-left:16px">'+a.map(row).join("")+'</div>' : "")
+    return grp ? '<div class="li"><span class="grow"><b>'+t+'</b><div class="xs muted">'+n+' av '+a.length+' på · <button type="button" class="more" data-act="notopen" data-k="'+k+'">'+(op[k] ? "Dölj" : "Visa var för sig")+'</button></div>'+notToUi(a.map(x => x.id), d)+'</span>'+sw(a.map(x => x.id), n > 0, t)+'</div>'+(op[k] ? '<div style="padding-left:16px">'+a.map(row).join("")+'</div>' : "")
       : '<div class="lbl">'+t+'</div>'+a.map(row).join(""); }).join("");
   const sel = me(), cur = d.u.some(x => x[0] === sel) ? sel : null;
   return sheetFrame("Notiser", "Skickas av Homey till mobilen", "", '<div class="lbl">Prova</div><div class="small muted" style="margin-bottom:8px">Vem ska få testnotisen?</div>'+whoSeg(d.u, cur)+
-    '<button type="button" class="btn pri" style="width:100%;margin-top:10px" data-act="nottest"'+(cur ? "" : " disabled")+'>Skicka testnotis</button><div class="note">Alla notiser här nedanför går till Roberts mobil. Kommer inte testet fram, kolla att Homey-appen får skicka notiser i mobilens inställningar.</div>'+
+    '<button type="button" class="btn pri" style="width:100%;margin-top:10px" data-act="nottest"'+(cur ? "" : " disabled")+'>Skicka testnotis</button><div class="note">Under varje notis ser du vem som får den. Tryck på namnet för att ändra. Kommer inte testet fram, kolla att Homey-appen får skicka notiser i mobilens inställningar.</div>'+
     body+'<div class="lbl">Skickat</div>'+(l.length ? '<div class="list">'+l.slice(0,20).map(logRow).join("")+'</div>' : '<div class="small muted">Inget än. Loggen började den 1 januari 2027.</div>'));
 }
 /* ---------- påminnelse om bussen ---------- */
@@ -3026,6 +3124,8 @@ function carCostCard(){
   return card(o, b+'<div class="note">Spotpriset de timmar bilen laddade, utan moms, elnät, skatt och påslag. Solel räknas som om den köpts. En mil räknas som 1,7 kWh.'+(m.q ? "" : " Delar av månaden är grövre räknade, på sextimmarsvärden.")+'</div>');
 }
 /* ---------- render + events ---------- */
+document.addEventListener("input", e => { if (e.target && e.target.id === "awayback") S.awayV = e.target.value; });
+
 const VIEWFN = {hem:viewHem, ljus:viewLjus, klimat:viewKlimat, media:viewMedia, maskiner:viewMaskiner, vader:viewVader, sport:viewSport, barn:viewBarn};
 function banner(){
   if (S.noMcp && S.local) return "";
@@ -3210,7 +3310,7 @@ document.addEventListener("click", e => {
   else if (a === "lmatch"){ S.sheet = {kind:"lmatch", v:b.dataset.v, k:b.dataset.k}; renderSheet(); if (S.mcp && !lagetGames(LOCAL.find(x => x.v === b.dataset.v)||{})){ S.mcp.callTool(HOMEY, "start_flow", {flowId:FLOW.deep, flowType:"advanced"}).then(() => { invalidate("list_variables", 5000); invalidate("list_variables", 12000); }).catch(()=>{}); } }
   else if (a === "lgall"){ S.lgOpen = S.lgOpen === b.dataset.v ? null : b.dataset.v; render(); }
   else if (a === "elsheet"){ S.sheet = {kind:"el", k:b.dataset.k}; renderSheet(); }
-  else if (a === "bussheet"){ S.sheet = {kind:"bus"}; renderSheet(); }
+  else if (a === "bussheet"){ if (b.dataset.dir) S.busDir = Number(b.dataset.dir); S.sheet = {kind:"bus"}; renderSheet(); }
   else if (a === "busdir"){ S.busDir = Number(b.dataset.v); renderSheet(); }
   else if (a === "wxsheet"){ S.sheet = {kind:"wx", k:b.dataset.k, i:b.dataset.i!=null?Number(b.dataset.i):null}; renderSheet(); }
   else if (a === "skisheet"){ const n = b.dataset.n; S.sheet = {kind:"ski", name:n}; renderSheet(); const c = (S.camCache||{})[n]; if (CAM_RESORTS.includes(n) && (!c || Date.now() - Date.parse(c.at) > 15*60000)) camFetch(n); }
@@ -3253,6 +3353,20 @@ document.addEventListener("click", e => {
   else if (a === "away-cancel"){ S.confirmAway = false; render(); }
   else if (a === "away-on"){ setAway(true, b); }
   else if (a === "away-off"){ setAway(false, b); }
+  else if (a === "backedit"){ S.backEdit = true; const t = hemBack(); S.awayV = t ? locIn(t) : ""; render(); }
+  else if (a === "backcancel"){ S.backEdit = false; S.awayV = ""; render(); }
+  else if (a === "backclear") backSave(null);
+  else if (a === "backsave"){ const t = inBack(); if (!t || t <= Date.now()) toast("Välj en tid som ligger framåt."); else backSave(t); }
+  else if (a === "elkday"){ S.elkD = b.dataset.v; render(); }
+  else if (a === "mansheet"){ S.manM = b.dataset.v; S.sheet = {kind:"man"}; renderSheet(); }
+  else if (a === "manm"){ S.manM = b.dataset.v; renderSheet(); }
+  else if (a === "minsheet"){ S.sheet = {kind:"min"}; renderSheet(); }
+  else if (a === "minwho"){ const u = ((notData()||{}).u||[]).find(x => x[1] === PERS[b.dataset.v].n); if (u) tvLS.set("lilltjara.jag", u[0]); minSet({who:b.dataset.v, lamps:null}); }
+  else if (a === "minbus") minSet({bus:Number(b.dataset.v)});
+  else if (a === "mintog"){ const p = minPick(minCfg()), k = b.dataset.k, cur = k === "lamps" ? p.lamps.map(d => d.id) : p[k]; minSet({[k]:cur.includes(id) ? cur.filter(x => x !== id) : cur.concat([id])}); }
+  else if (a === "nottoopen"){ S.notTo = S.notTo === id ? null : id; S.notDraft = null; renderSheet(); }
+  else if (a === "nottog"){ const d = notDraft(id.split(",")), v = b.dataset.v; S.notDraft = d.includes(v) ? d.filter(x => x !== v) : d.concat([v]); renderSheet(); }
+  else if (a === "notto") notTo(id.split(","));
   else if (a === "srcrun"){ runFlow(id, b.dataset.n+" hämtas", b, "advanced").then(() => { invalidate("list_variables", 5000); invalidate("list_variables", 12000); }); }
   else if (a === "sysall"){ S.sysAll = !S.sysAll; render(); }
   else if (a === "notsheet"){ S.sheet = {kind:"not"}; renderSheet(); }
