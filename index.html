@@ -276,6 +276,7 @@ body{background:radial-gradient(900px 520px at 88% -8%,rgba(127,109,255,.26),tra
 .led.wait i{background:var(--led);box-shadow:0 0 12px rgba(127,109,255,.8);animation:breathe 2s ease-in-out infinite}
 @keyframes breathe{50%{opacity:.35}}
 .iconbtn{background:var(--surface);border-color:var(--line)}
+.card,.tt[id]{scroll-margin-top:84px}.flash{animation:flash 2.4s ease-out}@keyframes flash{0%,55%{box-shadow:0 0 0 2px var(--accent),0 0 24px color-mix(in srgb,var(--accent) 45%,transparent)}100%{box-shadow:0 0 0 2px transparent}}
 .card{position:relative;background:linear-gradient(180deg,rgba(20,29,62,.92),rgba(11,17,40,.92));border-color:var(--line)}
 .card::before{content:"";position:absolute;left:20px;right:20px;top:-1px;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--c,var(--accent)),var(--violet) 60%,transparent);box-shadow:0 0 12px var(--c,var(--accent));opacity:.9}
 .ch h2{font-weight:600;letter-spacing:.01em}
@@ -354,7 +355,7 @@ main.in-r{animation:inR .26s cubic-bezier(.2,.8,.2,1)}
 .pager{display:flex;justify-content:center;gap:6px;margin:18px 0 0}
 .pager i{width:14px;height:3px;border-radius:2px;background:var(--surface-3);transition:all .25s}
 .pager i.on{width:30px;background:var(--led);box-shadow:0 0 10px var(--violet)}
-@media (prefers-reduced-motion:reduce){main.in-l,main.in-r,.led.wait i{animation:none}}
+@media (prefers-reduced-motion:reduce){.flash{animation:none;outline:2px solid var(--accent)}main.in-l,main.in-r,.led.wait i{animation:none}}
 </style>
 </head>
 <body>
@@ -402,6 +403,7 @@ const QUICK = [
   {label:"Lämna huset", flow:"7f34c6d3-f969-4450-bb05-c94c073960c9", ic:"door", c:"var(--info)"},
   {label:"God natt", flow:"31a3cb18-414d-4984-af8d-9bebb3dc2c8d", ic:"moon", c:"var(--info)"},
   {label:"Tänd ute", flow:"8194f3a3-eebe-430a-ad41-fedd56a0520a", ic:"bulb", c:"var(--lamp)"},
+  {label:"Släck ute", act:"outoff", ic:"bulb", c:"var(--muted)"},
   {label:"Släck allt", act:"alloff", ic:"power", c:"var(--bad)"}
 ];
 const MOODS = [{label:"Nattlandskap", id:"856f0d25-cd2d-4df0-9143-057b95ce9678"},{label:"Lugn i köket", id:"b499f55c-d1cc-4ef6-ae78-d6ad9a6e1ad1"}];
@@ -475,7 +477,7 @@ const P = {
 };
 function ic(n, s){ s=s||18; return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(P[n]||"")+'</svg>'; }
 function card(o, body){
-  return '<section class="card '+(o.cls||"")+'"'+(o.c?' style="--c:'+o.c+'"':'')+'>'+(o.title?'<div class="ch"><span class="ci">'+ic(o.ic||"home",17)+'</span><h2 class="ellip">'+esc(o.title)+'</h2>'+(o.right||"")+'</div>':'')+body+'</section>';
+  return '<section class="card '+(o.cls||"")+'"'+(o.id?' id="c-'+o.id+'"':'')+(o.c?' style="--c:'+o.c+'"':'')+'>'+(o.title?'<div class="ch"><span class="ci">'+ic(o.ic||"home",17)+'</span><h2 class="ellip">'+esc(o.title)+'</h2>'+(o.right||"")+'</div>':'')+body+'</section>';
 }
 const skel = n => Array.from({length:n||2}, () => '<div class="sk" style="margin-bottom:8px"></div>').join("");
 function parseLoose(p){
@@ -634,7 +636,7 @@ async function boot(){
   setInterval(() => { if (S.view === "hem" && document.visibilityState !== "hidden") invalidate("list_variables", 0); }, 120000);
 }
 /* ---------- settings kept in a Homey variable: own scenes + favourite ski resorts ---------- */
-function cfg(){ if (S.cfgLocal) return S.cfgLocal; const j = getVarJSON(VAR.cfg); return {scenes:(j && Array.isArray(j.scenes) ? j.scenes : []), ski:(j && Array.isArray(j.ski) ? j.ski : []), mode:(j && j.mode) || null, modePrev:(j && j.modePrev) || null, modePrice:j ? j.modePrice : null}; }
+function cfg(){ if (S.cfgLocal) return S.cfgLocal; const j = getVarJSON(VAR.cfg); return {scenes:(j && Array.isArray(j.scenes) ? j.scenes : []), ski:(j && Array.isArray(j.ski) ? j.ski : []), mode:(j && j.mode) || null, modePrev:(j && j.modePrev) || null, modePrice:j ? j.modePrice : null, mowRest:(j && j.mowRest) || null}; }
 async function saveCfg(c, label){
   c = Object.assign({}, cfg(), c); S.cfgLocal = c; render();
   if (!S.mcp){ toast("Öppna appen i Claude med Homey kopplad för att spara."); return; }
@@ -887,6 +889,14 @@ const PRICE_FLOWS = ["0f7f2979-e3fd-4eae-a129-f68c146ea1a0","c1aad188-4189-408f-
 /* christmas mode: the porch LED strip fades between green and red, looped by the Homey flow "Julläge: Farstukvist (slinga)" */
 const JUL_FLOW = "99ddc4bb-15f4-49fb-88c0-b09a1d340a08", JUL_LED = "2ee13977-2769-4bcb-bb53-effe14596452";
 const julDay = () => { const v = (S.vars[VAR.julDay]||{}).value; return v === true || v === "true"; };
+/* släcker lamporna i trädgården, på altanen och i carporten */
+let outT = null;
+function outOff(btn){
+  const on = lights().filter(d => isOut(d) && d.state.onoff), m = {}; if (!on.length){ toast("Det är redan släckt ute"); return; }
+  on.forEach(d => m[d.id] = {onoff:false}); setCaps(m, "Släckte "+on.length+(on.length === 1 ? " lampa" : " lampor")+" ute", btn);
+  /* julslingan kan hinna skicka en sista färg som tänder listen igen, så släck den en gång till */
+  clearTimeout(outT); if (julOn() && m[JUL_LED]) outT = setTimeout(() => { if (S.mcp) S.mcp.callTool(HOMEY, "set_devices_capabilities_values", {state:{[JUL_LED]:{onoff:false}}}).catch(() => {}); }, 9500);
+}
 function julOn(){ if (S.julLocal != null) return S.julLocal; const v = (S.vars[VAR.jul]||{}).value; return v === true || v === "true"; }
 async function setJul(on, btn){
   if (!S.mcp){ toast("Öppna appen i Claude med Homey kopplad."); return; }
@@ -1068,6 +1078,7 @@ function renderSheetBody(){
   if (S.sheet.kind === "sp"){ host.innerHTML = spSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "match"){ host.innerHTML = matchSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "lmatch"){ host.innerHTML = lmatchSheet(); bindSheetDrag(); return; }
+  if (S.sheet.kind === "quiet"){ host.innerHTML = quietSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "bus"){ host.innerHTML = busSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "wx"){ const w = wxData(); if (!w || !w.daily){ S.sheet = null; host.innerHTML = ""; return; } host.innerHTML = wxSheet(w, S.sheet.k, S.sheet.i); bindSheetDrag(); return; }
   if (S.sheet.kind === "ski"){ const r = ((snowData()||{}).rows||[]).find(x => x.name === S.sheet.name); if (!r){ S.sheet = null; host.innerHTML = ""; return; } host.innerHTML = skiSheet(r); bindSheetDrag(); return; }
@@ -1152,32 +1163,32 @@ function outTemp(){
 const MAIN_FUSE = 20, FUSE_ALARM = 23;  /* huvudsäkring i ampere, och från vilken ström appen varnar */
 function alerts(){
   const out = [], add = (cls, text, href) => out.push({cls, text, href});
-  const al = alarmInfo(); if (al && al.trouble.length) add("bad", "Larmet rapporterar: "+al.trouble.map(k => ({alarm_fire:"brand", alarm_water:"vatten", alarm_co:"kolmonoxid", alarm_tamper:"sabotage", alarm_generic:"larm"}[k])).join(", "), "#hem");
+  const al = alarmInfo(); if (al && al.trouble.length) add("bad", "Larmet rapporterar: "+al.trouble.map(k => ({alarm_fire:"brand", alarm_water:"vatten", alarm_co:"kolmonoxid", alarm_tamper:"sabotage", alarm_generic:"larm"}[k])).join(", "), "#hem/larm");
   if (al){
-    if (al.s.ajax_device_lost === true) add("bad", "Larmet har tappat kontakten med en enhet, se Ajax-appen", "#hem");
-    if (al.s.ajax_connection_state === false) add("bad", "Ingen kontakt med larmets hubb", "#hem");
-    if (al.s.ajax_ac_power === false) add("bad", "Larmet saknar nätström och går på batteri", "#hem");
-    if (al.s.alarm_battery === true) add("warn", "Larmet rapporterar lågt batteri, se Ajax-appen", "#hem");
+    if (al.s.ajax_device_lost === true) add("bad", "Larmet har tappat kontakten med en enhet, se Ajax-appen", "#hem/larm");
+    if (al.s.ajax_connection_state === false) add("bad", "Ingen kontakt med larmets hubb", "#hem/larm");
+    if (al.s.ajax_ac_power === false) add("bad", "Larmet saknar nätström och går på batteri", "#hem/larm");
+    if (al.s.alarm_battery === true) add("warn", "Larmet rapporterar lågt batteri, se Ajax-appen", "#hem/larm");
   }
   const pu = (dev(DEV.pulse)||{}).state || {}, hi = [1,2,3].map(i => ({i, a:pu["measure_current.L"+i]||0})).filter(x => x.a >= FUSE_ALARM);
-  if (hi.length) add("warn", "Hög belastning: "+hi.map(x => "L"+x.i+" "+f1(x.a)+" A").join(", ")+" (huvudsäkring "+MAIN_FUSE+" A)", "#hem");
+  if (hi.length) add("warn", "Hög belastning: "+hi.map(x => "L"+x.i+" "+f1(x.a)+" A").join(", ")+" (huvudsäkring "+MAIN_FUSE+" A)", "#hem/el");
   const quiet = (S.devices||[]).map(d => ({d, m:quietMin(d)})).filter(x => x.m), qTxt = a => a.map(x => sensName(x.d)+" ("+quietTxt(x.m)+")").join(", "), isCold = x => /frys|kyl/i.test(x.d.name);
-  if (quiet.some(isCold)) add("bad", "Inga nya värden från kyl och frys: "+qTxt(quiet.filter(isCold)), "#klimat");
-  if (quiet.some(x => !isCold(x))) add("warn", "Givare som slutat skicka värden: "+qTxt(quiet.filter(x => !isCold(x))), "#klimat");
+  if (quiet.some(isCold)) add("bad", "Inga nya värden från kyl och frys: "+qTxt(quiet.filter(isCold)), "#klimat/kyl");
+  if (quiet.some(x => !isCold(x))) add("warn", "Givare som slutat skicka värden: "+qTxt(quiet.filter(x => !isCold(x))), "sheet:quiet");
   (S.devices||[]).forEach(d => {
     const s = d.state, n = d.name;
-    if (/frys/i.test(n) && s.measure_temperature > -15) add("bad", n.replace("Temperatur ","")+" är "+f1(s.measure_temperature)+"°, för varmt för en frys", "#klimat");
-    else if (/kyl/i.test(n) && !/ölkyl/i.test(n) && s.measure_temperature > 8) add("warn", n.replace("Temperatur ","")+" är "+f1(s.measure_temperature)+"°", "#klimat");
+    if (/frys/i.test(n) && s.measure_temperature > -15) add("bad", n.replace("Temperatur ","")+" är "+f1(s.measure_temperature)+"°, för varmt för en frys", "#klimat/kyl");
+    else if (/kyl/i.test(n) && !/ölkyl/i.test(n) && s.measure_temperature > 8) add("warn", n.replace("Temperatur ","")+" är "+f1(s.measure_temperature)+"°", "#klimat/kyl");
     if (d.type === "sensor" && s.measure_battery != null && s.measure_battery < 20) add("warn", n+": batteri "+f0(s.measure_battery)+" %");
     if (d.type === "sensor" && s.measure_battery == null && s.alarm_battery === true) add("warn", n+": lågt batteri");
     if (s.alarm_motion === true) add("info", "Rörelse vid "+n.trim());
   });
-  const so = solState(); if (so && (so.alarm_problem || so.alarm_connectivity)) add("warn", "Växelriktaren för solcellerna rapporterar problem", "#hem");
-  const se = (dev(DEV.sensibo)||{}).state; if (se && se.alarm_filter && !(Date.now() - Math.max(S.filterDone||0, Date.parse((S.vars[FILTER_LOG]||{}).value||"")||0) < 3*3600000)) add("warn", "Luftvärmepumpens filter behöver rengöras", "#klimat");
-  const nb = (dev(DEV.nibe)||{}).state, nl = getVarJSON(NIBE.alarm) || {}; if (nb && nl.lost) add("bad", "Nibe-värmepumpen har tappat kontakten med Homey", "#klimat"); else if (nb && nl.cold) add("bad", "Varmvattnet är nere på "+f1(nb["measure_temperature.hot_water_top"])+"°", "#klimat");
-  const v = (dev(DEV.vac)||{}).state; if (v){ if (v.alarm_stuck) add("bad","Dammsugaren har fastnat","#maskiner"); if (v.alarm_bin_full) add("warn","Dammsugarens behållare är full","#maskiner"); if (v.alarm_tank_empty||v.alarm_water_box_empty) add("warn","Dammsugarens vattentank är tom","#maskiner"); }
-  const mw = (dev(DEV.mower)||{}).state; if (mw && (mw.alarm_generic || /error|stuck/i.test(mw.mower_status||""))) add("bad","Gräsklipparen behöver hjälp","#maskiner");
-  const z = (dev(DEV.zaptec)||{}).state; if (z && z["alarm_generic.car_connected"] && (z.measure_power||0) < 100 && z.evcharger_charging_state !== "plugged_in_paused") add("info","Cupran är inkopplad men laddar inte","#maskiner");
+  const so = solState(); if (so && (so.alarm_problem || so.alarm_connectivity)) add("warn", "Växelriktaren för solcellerna rapporterar problem", "#hem/el");
+  const se = (dev(DEV.sensibo)||{}).state; if (se && se.alarm_filter && !(Date.now() - Math.max(S.filterDone||0, Date.parse((S.vars[FILTER_LOG]||{}).value||"")||0) < 3*3600000)) add("warn", "Luftvärmepumpens filter behöver rengöras", "#klimat/filter");
+  const nb = (dev(DEV.nibe)||{}).state, nl = getVarJSON(NIBE.alarm) || {}; if (nb && nl.lost) add("bad", "Nibe-värmepumpen har tappat kontakten med Homey", "#klimat/nibe"); else if (nb && nl.cold) add("bad", "Varmvattnet är nere på "+f1(nb["measure_temperature.hot_water_top"])+"°", "#klimat/nibe");
+  const v = (dev(DEV.vac)||{}).state; if (v){ if (v.alarm_stuck) add("bad","Dammsugaren har fastnat","#maskiner/vac"); if (v.alarm_bin_full) add("warn","Dammsugarens behållare är full","#maskiner/vac"); if (v.alarm_tank_empty||v.alarm_water_box_empty) add("warn","Dammsugarens vattentank är tom","#maskiner/vac"); }
+  const mw = (dev(DEV.mower)||{}).state; if (mw && !mowRest(mw) && (mw.alarm_generic || /error|stuck/i.test(mw.mower_status||""))) add("bad","Gräsklipparen behöver hjälp","#maskiner/yuka");
+  const z = (dev(DEV.zaptec)||{}).state; if (z && z["alarm_generic.car_connected"] && (z.measure_power||0) < 100 && z.evcharger_charging_state !== "plugged_in_paused") add("info","Cupran är inkopplad men laddar inte","#maskiner/bil");
   return out;
 }
 function greeting(){ const h = Number(new Intl.DateTimeFormat("sv-SE",{hour:"numeric",hour12:false,timeZone:TZ}).format(new Date())); return h<5?"God natt":h<10?"God morgon":h<18?"Hej":"God kväll"; }
@@ -1186,10 +1197,10 @@ function heroCard(){
   const al = alarmInfo(), L = lights(), onN = L.filter(d=>d.state.onoff).length, p = netPower(), pl = playing();
   let chips = "";
   if (S.devices){
-    if (al) chips += '<a class="chip" href="#hem">'+ic("shield",15)+esc(al.label)+'</a>';
-    if (awayInfo().on) chips += '<a class="chip" href="#hem">'+ic("door",15)+'Bortaläge</a>';
+    if (al) chips += '<a class="chip" href="#hem" data-act="jump" data-to="#hem/larm">'+ic("shield",15)+esc(al.label)+'</a>';
+    if (awayInfo().on) chips += '<a class="chip" href="#hem" data-act="jump" data-to="#hem/larm">'+ic("door",15)+'Bortaläge</a>';
     chips += '<a class="chip" href="#ljus">'+ic("bulb",15)+onN+' lampor tända</a>';
-    if (p != null) chips += '<a class="chip num" href="#hem">'+ic("bolt",15)+(p<0?"Säljer ":"")+f1(Math.abs(p)/1000)+' kW</a>';
+    if (p != null) chips += '<a class="chip num" href="#hem" data-act="jump" data-to="#hem/el">'+ic("bolt",15)+(p<0?"Säljer ":"")+f1(Math.abs(p)/1000)+' kW</a>';
     if (pl.length) chips += '<a class="chip" href="#media">'+ic("music",15)+'Spelar i '+esc(pl[0].name)+(pl.length>1?" +"+(pl.length-1):"")+'</a>';
   }
   return '<section class="card hero"><div class="row" style="align-items:flex-start"><div class="grow"><h1>'+greeting()+'</h1><div class="muted">'+dFmt.format(now).replace(/^./,c=>c.toUpperCase())+'</div><div class="clock num" id="clock">'+tFmt.format(now)+'</div></div>'+
@@ -1275,18 +1286,18 @@ const ALN = {armed:"Larmat", partially_armed:"Nattläge", disarmed:"Avlarmat"}, 
 function agoTxt(t){ const m = Math.round((Date.now()-t)/60000); if (m < 1) return "nyss"; if (m < 60) return m+" min sedan"; const h = Math.floor(m/60); if (h < 24) return h+" h "+(m%60)+" min sedan"; const d = Math.floor(h/24); return d+(d===1?" dygn":" dygn")+" sedan"; }
 function whenTxt(t){ const d = new Date(t), today = new Date(), y = new Date(Date.now()-864e5); const day = d.toDateString() === today.toDateString() ? "idag" : d.toDateString() === y.toDateString() ? "igår" : dShort.format(t); return day+" "+tFmt.format(t); }
 function alarmCard(){
-  const a = alarmInfo(); if (!a) return card({title:"Larm", ic:"shield"}, skel(1));
+  const a = alarmInfo(); if (!a) return card({id:"larm", title:"Larm", ic:"shield"}, skel(1));
   const h = getVarJSON(VAR_ALH), log = (h && Array.isArray(h.log)) ? h.log.filter(x => x && x.t) : [];
   const cur = log[0] && log[0].s === a.state ? log[0] : null;
   // Samma utseende som förut, men lägena är bara en statusvisning och går inte att trycka på
-  let body = '<div class="row"><div class="grow"><div class="mid">'+esc(a.label)+'</div><div class="small muted">'+(cur ? "Sedan "+whenTxt(cur.t)+" · "+agoTxt(cur.t) : "Ajax")+(a.s.ajax_connection_state===false?" · ingen kontakt med hubben":"")+(a.s.ajax_ac_power===false?" · går på batteri":"")+'</div></div></div>'+
+  let body = '<div class="row"><div class="grow"><div class="mid">'+esc(a.label)+'</div><div class="small muted">'+(cur ? "Sedan "+whenTxt(cur.t)+" · "+agoTxt(cur.t) : "Ajax")+(a.s.ajax_connection_state===false?" · ingen kontakt med hubben":"")+(a.s.ajax_ac_power===false?" · går på batteri":"")+'</div>'+(a.s.alarm_battery===true?'<div class="small" style="color:var(--warn);margin-top:4px">Lågt batteri i någon av larmets enheter. Ajax-appen visar vilken.</div>':'')+(a.s.ajax_device_lost===true?'<div class="small" style="color:var(--bad);margin-top:4px">En enhet har tappat kontakten. Ajax-appen visar vilken.</div>':'')+'</div></div>'+
     '<div class="btnrow" style="margin-top:12px" role="group" aria-label="Larmets läge">'+["armed","partially_armed","disarmed"].map(k => '<span class="btn'+(a.state===k?" on":"")+'" style="cursor:default;pointer-events:none'+(a.state===k?"":";opacity:.45")+'" aria-current="'+(a.state===k)+'">'+ALN[k]+'</span>').join("")+'</div>';
   if (log.length > (cur ? 1 : 0)) {
     body += '<div class="lbl">Senaste ändringar</div><div class="list">'+log.slice(0,6).map(x => '<div class="li"><span class="dot '+(ALC[x.s]||"")+'" style="width:9px;height:9px;border-radius:50%;flex:0 0 9px;background:var(--'+(ALC[x.s]||"muted")+');box-shadow:0 0 8px var(--'+(ALC[x.s]||"muted")+')"></span><span class="grow"><b>'+(ALN[x.s]||esc(x.s))+'</b></span><span class="small muted num">'+whenTxt(x.t)+'</span></div>').join("")+'</div>';
   }
   body += '<div class="note">Larmet styrs med Ajax-appen eller knappsatsen. Här visas bara läget.</div>';
   body += awayBlock();
-  return card({title:"Larm", ic:"shield", c:"var(--"+(a.cls==="ok"?"ok":a.cls)+")", right:'<span class="pill '+a.cls+'">'+esc(a.label)+'</span>'}, body);
+  return card({id:"larm", title:"Larm", ic:"shield", c:"var(--"+(a.cls==="ok"?"ok":a.cls)+")", right:'<span class="pill '+a.cls+'">'+esc(a.label)+'</span>'}, body);
 }
 /* ---------- cameras (ONVIF app in Homey): status and motion detection, no video ---------- */
 const CAM_SKIP = ["a206bd40-16a1-490b-80fe-5329f3b421fb"]; // Kamera Tvättrum används inte
@@ -1368,7 +1379,7 @@ function elSheet(k){
 function energyCard(){
   /* Energidongeln har stått still sedan i mars: allt räknas från Tibber Pulse och flödet "App: Effekthistorik" */
   const pu = (dev(DEV.pulse)||{}).state || {}, so = solState() || {}, z = (dev(DEV.zaptec)||{}).state || {}, td = (getVarJSON(VAR_EFF)||{}).today || {};
-  if (pu.measure_power == null) return card({title:"El just nu", ic:"bolt", c:"var(--warn)"}, skel(2));
+  if (pu.measure_power == null) return card({id:"el", title:"El just nu", ic:"bolt", c:"var(--warn)"}, skel(2));
   const p = netPower(), exporting = p < 0, price = Number((S.vars[VAR.price]||{}).value), hasPrice = isFinite(price) && price > 0;
   const sol = so.measure_power, car = z.measure_power || 0;
   let body = '<div class="row" style="align-items:flex-end"><div class="grow"><span class="big num">'+f2(Math.abs(p)/1000)+'</span><span class="unit">kW '+(exporting?"säljs till nätet":"köps från nätet")+'</span></div>'+(hasPrice?'<div style="text-align:right"><b class="num">'+f2(price)+' kr</b><div class="xs muted">per kWh nu</div></div>':'')+'</div>'+
@@ -1378,7 +1389,7 @@ function energyCard(){
     '<button type="button" class="tile tbtn" data-act="elsheet" data-k="imp"><div class="k">Köpt idag ›</div><div class="v num">'+f1(pu.meter_power != null ? pu.meter_power : td.imp)+'<span class="unit">kWh</span></div>'+(pu.accumulatedCost!=null?'<div class="s">'+f0(pu.accumulatedCost)+' kr hittills</div>':'')+'</button>'+
     '<button type="button" class="tile tbtn" data-act="elsheet" data-k="exp"><div class="k">Sålt idag ›</div><div class="v num">'+f1(td.exp)+'<span class="unit">kWh</span></div>'+(exporting?'<div class="s">Säljer just nu</div>':'')+'</button></div>';
   if (pu["measure_current.L1"] != null) body += '<div class="lbl">Belastning per fas</div>'+[1,2,3].map(i => { const a = pu["measure_current.L"+i]||0, l = a/MAIN_FUSE*100; return '<div class="row xs" style="margin-top:5px"><span class="muted" style="width:20px">L'+i+'</span><div class="bar grow" style="--bc:'+(l>80?"var(--bad)":l>60?"var(--warn)":"var(--ok)")+'"><i style="width:'+clamp(l,0,100)+'%"></i></div><span class="num" style="width:54px;text-align:right">'+f1(a)+' A</span></div>'; }).join("");
-  return card({title:"El just nu", ic:"bolt", c:"var(--warn)", right:(so.alarm_problem||so.alarm_connectivity)?'<span class="pill warn">Kolla växelriktaren</span>':''}, body);
+  return card({id:"el", title:"El just nu", ic:"bolt", c:"var(--warn)", right:(so.alarm_problem||so.alarm_connectivity)?'<span class="pill warn">Kolla växelriktaren</span>':''}, body);
 }
 function shortcutsCard(){
   const z = (dev(DEV.zaptec)||{}).state, v = (dev(DEV.vac)||{}).state, m = (dev(DEV.mower)||{}).state, h = hamEvents(), ev = h.live || h.next;
@@ -1386,13 +1397,13 @@ function shortcutsCard(){
   let b = "";
   if (z) b += row("#maskiner","plug","var(--warn)","Cupra Born", esc(chargeText(z))+' · '+f1(z["meter_power.current_session"])+' kWh');
   if (v) b += row("#maskiner","robot","var(--info)","Marie-Claude", esc(vacText(v))+' · '+f0(v.measure_battery)+' %');
-  if (m) b += row("#maskiner","grass","var(--ok)","Yuka", esc(mowText(m.mower_status)||"Okänt")+(m.measure_battery!=null?' · '+f0(m.measure_battery)+' %':''));
+  if (m) b += row("#maskiner","grass","var(--ok)","Yuka", esc(mowLabel(m))+(m.measure_battery!=null?' · '+f0(m.measure_battery)+' %':''));
   if (ev){ const c = compOf(ev), opp = c && c.competitors.find(x=>!isHam(x)); if (opp) b += row("#sport","ball","var(--accent)","Hammarby"+(h.live?" spelar nu":""), 'mot '+esc(opp.team.shortDisplayName||opp.team.displayName)+' · '+dShort.format(Date.parse(ev.date))+' '+tFmt.format(Date.parse(ev.date))); }
   return b ? card({title:"Genvägar", ic:"chev"}, '<div class="list">'+b+'</div>') : "";
 }
 function viewHem(){
   const a = S.devices ? alerts() : [];
-  const al = a.length ? card({title:"Att hålla koll på", ic:"alert", c:"var(--warn)", right:'<span class="pill warn num">'+a.length+'</span>'}, '<div class="list">'+a.map(x => '<'+(x.href?'a href="'+x.href+'"':'div')+' class="li"><span class="dot '+(x.cls==="info"?"":x.cls)+'" style="'+(x.cls==="info"?"background:var(--info)":"")+'"></span><span class="grow">'+esc(x.text)+'</span>'+(x.href?ic("chev",14):"")+'</'+(x.href?"a":"div")+'>').join("")+'</div>') : "";
+  const al = a.length ? card({title:"Att hålla koll på", ic:"alert", c:"var(--warn)", right:'<span class="pill warn num">'+a.length+'</span>'}, '<div class="list">'+a.map(x => '<'+(x.href?'button type="button" data-act="jump" data-to="'+x.href+'" style="width:100%;text-align:left"':'div')+' class="li"><span class="dot '+(x.cls==="info"?"":x.cls)+'" style="'+(x.cls==="info"?"background:var(--info)":"")+'"></span><span class="grow">'+esc(x.text)+'</span></'+(x.href?"button":"div")+'>').join("")+'</div>') : "";
   return '<div class="grid"><div class="stack">'+heroCard()+busCard()+quickCard()+'</div><div class="stack">'+al+agendaCard()+alarmCard()+cameraCard()+shortcutsCard()+'</div><div class="stack">'+energyCard()+priceChartCard()+powerHistCard()+elMonthCard()+'</div></div>';
 }
 
@@ -1412,7 +1423,7 @@ function filterBlock(se){
   const due = !!se.alarm_filter && !pending;
   const nextD = Date.parse(se.se_filter_due_date||""), nextTxt = !due && !pending && !isNaN(nextD) ? "Nästa rengöring runt "+dShort.format(nextD) : "";
   const sub = pending ? [lastTxt, "Homey visar det inom en timme"] : [se.se_filter_run_hours!=null ? f0(se.se_filter_run_hours)+" drifttimmar" : "", nextTxt || lastTxt];
-  let b = '<div class="row" style="margin-top:14px;padding:12px;border-radius:13px;background:'+(due?"color-mix(in srgb,var(--warn) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warn) 40%,transparent)":"rgba(36,49,96,.45)")+'"><span class="grow"><b>'+(due?"Filtret behöver rengöras":pending?"Filtret är nollställt":"Filtret är rent")+'</b><div class="xs muted">'+sub.filter(Boolean).join(" · ")+'</div></span>';
+  let b = '<div class="row" id="c-filter" style="scroll-margin-top:84px;margin-top:14px;padding:12px;border-radius:13px;background:'+(due?"color-mix(in srgb,var(--warn) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warn) 40%,transparent)":"rgba(36,49,96,.45)")+'"><span class="grow"><b>'+(due?"Filtret behöver rengöras":pending?"Filtret är nollställt":"Filtret är rent")+'</b><div class="xs muted">'+sub.filter(Boolean).join(" · ")+'</div></span>';
   if (!S.confirmFilter) b += '<button type="button" class="btn'+(due?" pri":"")+'" data-act="filter-ask">Jag har rengjort det</button>';
   b += '</div>';
   if (S.confirmFilter) b += '<div class="banner warn" style="margin:8px 0 0"><div class="grow">Nollställa filterpåminnelsen?</div><button type="button" class="btn pri" data-act="filter-reset">Ja, nollställ</button><button type="button" class="btn" data-act="filter-cancel">Avbryt</button></div>';
@@ -1500,7 +1511,7 @@ function nibeCard(){
   const comp = ({operating:"Igång", running:"Igång", off:"Av", starting:"Startar", stopping:"Stannar"})[String(s.status_compressor||"").toLowerCase()] || s.status_compressor || "–";
   const al = getVarJSON(NIBE.alarm) || {}, lux = nibeOn(NIBE.lux), vent = nibeOn(NIBE.vent), till = Number((S.vars[NIBE.ventTill]||{}).value)||0;
   const sw = (cap, on, t, sub) => '<div class="row" style="margin-top:12px"><div class="grow"><b>'+t+'</b><div class="xs muted">'+sub+'</div></div><button type="button" class="sw" role="switch" aria-checked="'+on+'" data-act="nibe" data-cap="'+cap+'" aria-label="'+t+'"></button></div>';
-  return card({title:"Nibe värmepump", ic:"home", c:"var(--warn)", right:al.lost ? '<span class="pill warn">Ingen kontakt</span>' : '<span class="pill '+(run?"ok":"")+'">'+esc(mode)+'</span>'},
+  return card({id:"nibe", title:"Nibe värmepump", ic:"home", c:"var(--warn)", right:al.lost ? '<span class="pill warn">Ingen kontakt</span>' : '<span class="pill '+(run?"ok":"")+'">'+esc(mode)+'</span>'},
     '<div class="row" style="align-items:flex-end"><div class="grow"><div class="xs muted">Varmvatten</div><span class="big num" style="font-size:38px">'+deg(s["measure_temperature.hot_water_top"])+'</span></div><div style="text-align:right"><div class="xs muted">Inne vid pumpen</div><div class="mid num">'+deg(s["measure_temperature.room"])+'</div><div class="xs muted num">mål '+deg(s["target_temperature.room"])+'</div></div></div>'+
     sw(NIBE.lux, lux, "Extra varmvatten", lux ? "På, tryck för att stänga av" : "Bra före många duschar eller ett bad")+
     sw(NIBE.vent, vent, "Höj ventilationen", vent ? (till > Date.now() ? "På till "+tFmt.format(till) : "På just nu") : "45 minuter, till exempel vid matlagning")+
@@ -1518,7 +1529,7 @@ function viewKlimat(){
   let ctl = nibeCard();
   if (se){
     const modes = [["heat","Värme"],["cool","Kyla"],["auto","Auto"],["fan","Fläkt"]], fans = [["quiet","Tyst"],["low","Låg"],["medium","Mellan"],["high","Hög"],["auto","Auto"]];
-    ctl += card({title:"Luftvärmepump i hallen", ic:"therm", c:"var(--info)", right:'<button type="button" class="sw" role="switch" aria-checked="'+!!se.se_onoff+'" data-act="toggle" data-id="'+DEV.sensibo+'" data-cap="se_onoff" aria-label="Luftvärmepump på eller av"></button>'},
+    ctl += card({id:"luft", title:"Luftvärmepump i hallen", ic:"therm", c:"var(--info)", right:'<button type="button" class="sw" role="switch" aria-checked="'+!!se.se_onoff+'" data-act="toggle" data-id="'+DEV.sensibo+'" data-cap="se_onoff" aria-label="Luftvärmepump på eller av"></button>'},
       '<div class="row"><div class="grow"><div class="xs muted">Mål</div><div class="stepper"><button type="button" data-act="temp" data-id="'+DEV.sensibo+'" data-d="-1" aria-label="Sänk">−</button><span class="big num" style="font-size:38px">'+f0(se.target_temperature)+'°</span><button type="button" data-act="temp" data-id="'+DEV.sensibo+'" data-d="1" aria-label="Höj">+</button></div></div><div style="text-align:right"><div class="xs muted">I hallen nu</div><div class="mid num">'+f1(se.measure_temperature)+'°</div><div class="xs muted num">'+f0(se.measure_humidity)+' % fukt</div></div></div>'+
       '<div class="lbl">Läge</div><div class="seg">'+modes.map(m => '<button type="button" data-act="cap" data-id="'+DEV.sensibo+'" data-cap="thermostat_mode" data-v="'+m[0]+'" aria-pressed="'+(se.thermostat_mode===m[0])+'">'+m[1]+'</button>').join("")+'</div>'+
       '<div class="lbl">Fläkt</div><div class="seg">'+fans.map(m => '<button type="button" data-act="cap" data-id="'+DEV.sensibo+'" data-cap="se_fanlevel" data-v="'+m[0]+'" aria-pressed="'+(se.se_fanlevel===m[0])+'">'+m[1]+'</button>').join("")+'</div>'+
@@ -1531,7 +1542,7 @@ function viewKlimat(){
   return '<h1 class="vt">Klimat</h1><div class="grid"><div class="stack">'+
     card({title:"Inne", ic:"home", right: avg!=null?'<span class="pill num">snitt '+f1(avg)+'°</span>':''}, '<div class="temps">'+inne.sort((a,b)=>short(a.name).localeCompare(short(b.name),"sv")).map(d=>tile(d)).join("")+'</div>')+
     card({title:"Ute och pool", ic:"sun", c:"var(--info)"}, '<div class="temps">'+out.map(d=>tile(d)).join("")+'</div>')+'</div><div class="stack">'+ctl+'</div><div class="stack">'+
-    card({title:"Kyl och frys", ic:"snow", c:"var(--snow)"}, '<div class="temps">'+cold.sort((a,b) => coldRank(a)-coldRank(b)).map(coldTile).join("")+'</div>')+
+    card({id:"kyl", title:"Kyl och frys", ic:"snow", c:"var(--snow)"}, '<div class="temps">'+cold.sort((a,b) => coldRank(a)-coldRank(b)).map(coldTile).join("")+'</div>')+
     (misc.length?card({title:"Övriga givare", ic:"therm", c:"var(--muted)"}, '<div class="temps">'+misc.map(d=>tile(d)).join("")+'</div>'):"")+
     tempHistCard(T, short)+'</div></div>';
 }
@@ -1870,24 +1881,30 @@ function vacRun(v){ const pd = S.vacPend && Date.now() < S.vacPend.until ? S.vac
 function vacPaused(v){ const p = S.vacPend && Date.now() < S.vacPend.until ? S.vacPend.paused : null; if (p != null) return p; return !!v.pause_clean || (!v.is_cleaning && !v.dock); }
 function vacText(v){ const pd = S.vacPend && Date.now() < S.vacPend.until ? S.vacPend : null; if (pd && pd.docking && !v.dock) return "Åker till dockan"; return vacRun(v) && !v.is_cleaning ? "Startar igen" : vacPaused(v) ? (v.pause_clean || (pd && pd.paused) ? "Pausad" : "Pausad eller på väg hem") : v.is_cleaning ? "Städar" : v.dock ? (v.battery_charging_state==="charging"?"Laddar i dockan":"I dockan") : "Ute på golvet"; }
 const MOW = {mowing:"Klipper", working:"Klipper", paused:"Pausad", pause:"Pausad", charging:"Laddar", docked:"I dockan", idle:"Står still", standby:"Står still", returning:"På väg hem", going_home:"På väg hem", error:"Fel", stuck:"Har fastnat", offline:"Offline", sleeping:"Vilar", ready:"Redo"};
+/* Vinterläge: på av sig självt november till mars. Ett eget val gäller säsongen ut, sedan tar kalendern över igen. */
+function mowSeason(){ const d = new Date(), m = d.getMonth()+1, y = d.getFullYear(); return m >= 11 ? y+"v" : m <= 3 ? (y-1)+"v" : y+"s"; }
+function mowRest(s){ if (s && /mow|work/i.test(s.mower_status||"")) return false; const r = cfg().mowRest, k = mowSeason(); return r && r.s === k ? !!r.on : k.endsWith("v"); }
+const mowLabel = s => mowRest(s) ? "Vintervila" : mowText(s.mower_status)||"Okänt";
+function mowRestRow(s){ const on = mowRest(s);
+  return '<div class="row" style="margin-top:14px;padding:12px;border-radius:13px;background:rgba(36,49,96,.45)"><span class="grow"><b>Vinterläge</b><div class="xs muted">'+(on ? (mowSeason().endsWith("v") ? "Yuka vilar och ger inga varningar. Väcks av sig själv 1 april." : "Yuka vilar och ger inga varningar.") : mowSeason().endsWith("v") ? "Av för den här vintern." : "Slås på av sig självt 1 november.")+'</div></span><button type="button" class="sw" role="switch" aria-checked="'+on+'" data-act="mowrest" aria-label="Vinterläge för Yuka"></button></div>'; }
 function mowText(v){ if (v==null||v==="") return null; const k = String(v).toLowerCase().replace(/\s+/g,"_"); return MOW[k] || String(v).replace(/_/g," ").replace(/^./,c=>c.toUpperCase()); }
 const mins = v => v==null||isNaN(v) ? "–" : v>=60 ? Math.floor(v/60)+" h "+Math.round(v%60)+" min" : Math.round(v)+" min";
 function carCard(){
   const z = (dev(DEV.zaptec)||{}).state, img = '<button type="button" class="imgbtn" data-act="msheet" data-k="car" aria-label="Öppna mer om Cupra Born och laddboxen"><img class="mimg" src="'+CAR_IMG+'" alt="Cupra Born" width="760" height="346"></button><div class="xs muted" style="text-align:center;margin:-2px 0 10px">Tryck på bilden för mer</div>';
-  if (!z) return card({title:"Cupra Born", ic:"car", c:"var(--warn)"}, img+skel(2));
+  if (!z) return card({id:"bil", title:"Cupra Born", ic:"car", c:"var(--warn)"}, img+skel(2));
   const con = !!z["alarm_generic.car_connected"], kw = (z.measure_power||0)/1000, chg = kw > .1, sess = z["meter_power.current_session"]||0, price = Number((S.vars[VAR.price]||{}).value);
   let b = img+'<div class="row" style="align-items:flex-end"><div class="grow"><span class="big num">'+f1(sess)+'</span><span class="unit">kWh denna laddning</span></div><div style="text-align:right"><b class="num">≈ '+f0(sess/0.17)+' km</b><div class="xs muted">räckvidd påfylld</div></div></div>'+
     '<div class="bar" style="margin:10px 0 4px;--bc:var(--warn)"><i style="width:'+clamp(sess/59*100,0,100)+'%"></i></div><div class="xs muted">'+f0(clamp(sess/59*100,0,100))+' % av ett batteri på 59 kWh'+(isFinite(price)&&price>0&&sess?' · cirka '+f0(sess*price)+' kr till dagens pris':'')+'</div>'+
     '<div class="btnrow" style="margin-top:14px"><button type="button" class="btn'+(con?" pri":"")+'" data-act="charge" data-id="'+DEV.zaptec+'" data-v="'+(chg?"stop":"start")+'" '+(con?"":"disabled style=\"opacity:.5\"")+'>'+ic(chg?"pause":"bolt",16)+(chg?"Pausa laddningen":con?"Ladda nu":"Ingen bil inkopplad")+'</button></div>'+
     '<div class="lbl">Laddbox Zaptec Go 2</div><div class="tiles"><div class="tile"><div class="k">Effekt nu</div><div class="v num">'+f1(kw)+'<span class="unit">kW</span></div></div><div class="tile"><div class="k">Förra laddningen</div><div class="v num">'+f1(z["meter_power.last_session"])+'<span class="unit">kWh</span></div></div><div class="tile"><div class="k">Totalt laddat</div><div class="v num">'+f0(z.meter_power)+'<span class="unit">kWh</span></div></div><div class="tile"><div class="k">Säkring</div><div class="v num">'+f0(z.available_installation_current)+'<span class="unit">A</span></div><div class="s">'+(z.cable_permanent_lock?"Kabeln är låst":"Kabeln är olåst")+'</div></div></div>'+
     '<div class="note">Bilens egen batterinivå finns inte i Homey. Siffrorna kommer från laddboxen, räckvidden är räknad på 17 kWh per 100 km.</div>';
-  return card({title:"Cupra Born", ic:"car", c:"var(--warn)", right:'<span class="pill '+(chg?"ok":con?"info":"")+'">'+esc(chargeText(z))+'</span>'}, b);
+  return card({id:"bil", title:"Cupra Born", ic:"car", c:"var(--warn)", right:'<span class="pill '+(chg?"ok":con?"info":"")+'">'+esc(chargeText(z))+'</span>'}, b);
 }
 function vacCard(){
-  const v = (dev(DEV.vac)||{}).state; if (!v) return card({title:"Dammsugaren Marie-Claude", ic:"robot", c:"var(--info)"}, skel(2));
+  const v = (dev(DEV.vac)||{}).state; if (!v) return card({id:"vac", title:"Dammsugaren Marie-Claude", ic:"robot", c:"var(--info)"}, skel(2));
   const txt = vacText(v), prob = v.alarm_problem || v.alarm_stuck;
   const notes = []; if (v.alarm_bin_full) notes.push("Behållaren är full"); if (v.alarm_tank_empty||v.alarm_water_box_empty) notes.push("Vattentanken är tom"); if (v.alarm_tank_full) notes.push("Smutsvattentanken är full"); if (v.alarm_stuck) notes.push("Har fastnat");
-  return card({title:"Dammsugaren Marie-Claude", ic:"robot", c:"var(--info)", right:'<span class="pill '+(prob?"bad":v.is_cleaning?"ok":"")+'">'+esc(txt)+'</span>'},
+  return card({id:"vac", title:"Dammsugaren Marie-Claude", ic:"robot", c:"var(--info)", right:'<span class="pill '+(prob?"bad":v.is_cleaning?"ok":"")+'">'+esc(txt)+'</span>'},
     '<button type="button" class="imgbtn" data-act="vacsheet" aria-label="Öppna styrningen för Marie-Claude"><img class="mimg" src="'+VAC_IMG+'" alt="Dammsugaren Marie-Claude" width="351" height="440" style="max-width:130px"></button><div class="xs muted" style="text-align:center;margin:-2px 0 10px">Tryck på bilden för fler val</div>'+
     '<div class="row" style="align-items:flex-end"><div class="grow"><span class="big num">'+f0(v.measure_battery)+'</span><span class="unit">% batteri</span></div><div style="text-align:right"><b class="num">'+f1(v.clean_area)+' m²</b><div class="xs muted">senaste städningen</div></div></div>'+
     '<div class="bar" style="margin-top:10px;--bc:'+((v.measure_battery||0)<20?"var(--bad)":"var(--info)")+'"><i style="width:'+clamp(v.measure_battery||0,0,100)+'%"></i></div>'+
@@ -1952,6 +1969,12 @@ function vacSheet(d){
     '</div></div>';
 }
 /* shared frame for the machine pop-ups */
+function quietSheet(){
+  const q = (S.devices||[]).map(d => ({d, m:quietMin(d)})).filter(x => x.m).sort((a,b) => b.m - a.m);
+  return sheetFrame("Givare som är tysta", "Har slutat skicka värden till Homey", '<span class="pill '+(q.length?"warn":"ok")+' num">'+q.length+'</span>',
+    (q.length ? '<div class="list" style="margin-top:8px">'+q.map(x => { const s = x.d.state; return '<div class="li"><span class="grow"><b>'+esc(sensName(x.d))+'</b><div class="small muted">'+esc(zoneOf(x.d)||"")+(s.measure_temperature!=null?' · senast '+f1(s.measure_temperature)+'°':'')+(s.measure_battery!=null?' · batteri '+f0(s.measure_battery)+' %':'')+'</div></span><span class="num" style="color:var(--warn);white-space:nowrap">'+quietTxt(x.m)+'</span></div>'; }).join("")+'</div>' : '<div class="muted" style="padding:16px 0">Alla givare skickar värden igen.</div>')+
+    '<div class="note">Byt batteri först. Kommer givaren inte igång då, kolla i Homey-appen att den fortfarande har kontakt.</div><button type="button" class="btn" style="margin-top:14px;width:100%" data-act="sheet-go" data-to="#klimat">Visa alla temperaturer</button>');
+}
 function sheetFrame(title, sub, pill, body){
   return '<div class="scrim" data-act="sheet-close"><div class="sheet" role="dialog" aria-modal="true" aria-label="'+esc(title)+'"><div class="grabzone"><div class="grab"></div>'+
     '<div class="row"><div class="grow"><h2 style="font-size:21px">'+esc(title)+'</h2><div class="small muted">'+esc(sub)+'</div></div>'+pill+'<button type="button" class="iconbtn" data-act="sheet-x" aria-label="Stäng">'+ic("x",18)+'</button></div></div>'+body+'</div></div>';
@@ -1962,12 +1985,12 @@ function mowerSheet(d){
   const s = d.state, low = String(s.mower_status||"").toLowerCase(), mowing = /mow|work/.test(low), paused = /pause/.test(low), prob = /error|stuck|fault/.test(low) || s.alarm_generic === true, prog = s.measure_mow_progress;
   const fb = (id, label, icn, pri) => '<button type="button" class="btn'+(pri?" pri":"")+'" data-act="flow" data-id="'+id+'" data-done="'+label+'">'+ic(icn,14)+label+'</button>';
   const bump = s.mow_bumper_state, pos = String(s.mow_pos_level||"");
-  return sheetFrame("Yuka", zoneOf(d), '<span class="pill '+(prob?"bad":mowing?"ok":paused?"warn":"")+'">'+esc(mowText(s.mower_status)||"Okänt")+'</span>',
+  return sheetFrame("Yuka", zoneOf(d), '<span class="pill '+(mowRest(s)?"info":prob?"bad":mowing?"ok":paused?"warn":"")+'">'+esc(mowLabel(s))+'</span>',
     '<img class="mimg" src="'+YUKA_IMG+'" alt="" width="640" height="469" style="max-width:280px;margin-top:10px">'+
     '<div class="row" style="align-items:flex-end"><div class="grow"><span class="big num">'+f0(s.measure_battery)+'</span><span class="unit">% batteri</span></div><div style="text-align:right"><b class="num">'+(prog!=null?f0(prog)+" %":"–")+'</b><div class="xs muted">av gräsmattan klar</div></div></div>'+
     '<div class="bar" style="margin-top:10px;--bc:'+((s.measure_battery||0)<20?"var(--bad)":"var(--ok)")+'"><i style="width:'+clamp(s.measure_battery||0,0,100)+'%"></i></div>'+
     ((mowing||paused)&&s.measure_left_time!=null?'<div class="xs muted" style="margin-top:6px">'+mins(s.measure_left_time)+' kvar av klippningen</div>':'')+
-    '<div class="lbl">Styr</div><div class="btnrow">'+(mowing?fb(MOWF.pause,"Pausa","pause",1):paused?fb(MOWF.resume,"Fortsätt","play",1):fb(MOWF.start,"Klipp","play",1))+fb(MOWF.dock,"Till dockan","home")+fb(MOWF.stop,"Stoppa","power")+'</div>'+
+    mowRestRow(s)+'<div class="lbl">Styr</div><div class="btnrow">'+(mowing?fb(MOWF.pause,"Pausa","pause",1):paused?fb(MOWF.resume,"Fortsätt","play",1):fb(MOWF.start,"Klipp","play",1))+fb(MOWF.dock,"Till dockan","home")+fb(MOWF.stop,"Stoppa","power")+'</div>'+
     '<div class="lbl">Klippläge</div><div class="seg">'+[["economic","Eko"],["standard","Standard"],["performance","Kraft"]].map(m => '<button type="button" data-act="cap" data-id="'+d.id+'" data-cap="mow_cutter_mode" data-v="'+m[0]+'" aria-pressed="'+(s.mow_cutter_mode===m[0])+'">'+m[1]+'</button>').join("")+'</div>'+
     '<div class="row" style="margin-top:12px"><span class="grow">Strålkastare</span><button type="button" class="sw" role="switch" aria-checked="'+!!s.mow_headlamp+'" data-act="toggle" data-id="'+d.id+'" data-cap="mow_headlamp" aria-label="Strålkastare"></button></div>'+
     '<div class="lbl">Gräsmattan</div><div class="cons">'+kv("Yta på kartan", s.measure_mow_area!=null?f0(s.measure_mow_area)+" m²":"–")+kv("Klipphöjd", s.mow_blade_height!=null?f0(s.mow_blade_height)+" mm":"–")+'</div>'+
@@ -1990,11 +2013,12 @@ function carSheet(d){
     '<div class="note">Bilens egen batterinivå finns inte i Homey. Räckvidden är räknad på 17 kWh per 100 km.</div>');
 }
 function mowerCard(){
-  const d = dev(DEV.mower); if (!d) return card({title:"Gräsklipparen Yuka", ic:"grass", c:"var(--ok)"}, skel(2));
+  const d = dev(DEV.mower); if (!d) return card({id:"yuka", title:"Gräsklipparen Yuka", ic:"grass", c:"var(--ok)"}, skel(2));
   const s = d.state, low = String(s.mower_status||"").toLowerCase(), mowing = /mow|work/.test(low), paused = /pause/.test(low), prob = /error|stuck|fault/.test(low) || s.alarm_generic === true, prog = s.measure_mow_progress;
   const img = '<button type="button" class="imgbtn" data-act="msheet" data-k="mower" aria-label="Öppna mer om Yuka"><img class="mimg" src="'+YUKA_IMG+'" alt="Robotgräsklipparen Yuka" width="640" height="469" style="max-width:240px"></button><div class="xs muted" style="text-align:center;margin:-2px 0 10px">Tryck på bilden för mer</div>';
   const fb = (id, label, icn, pri) => '<button type="button" class="btn'+(pri?" pri":"")+'" data-act="flow" data-id="'+id+'" data-done="'+label+'">'+ic(icn,14)+label+'</button>';
-  return card({title:"Gräsklipparen Yuka", ic:"grass", c:"var(--ok)", right:'<span class="pill '+(prob?"bad":mowing?"ok":paused?"warn":"")+'">'+esc(mowText(s.mower_status)||"Okänt")+'</span>'},
+  if (mowRest(s)) return card({id:"yuka", title:"Gräsklipparen Yuka", ic:"grass", c:"var(--ok)", right:'<span class="pill info">Vintervila</span>'}, img+(s.measure_battery!=null?'<div class="xs muted">Batteriet visade '+f0(s.measure_battery)+' % senast.</div>':'')+mowRestRow(s));
+  return card({id:"yuka", title:"Gräsklipparen Yuka", ic:"grass", c:"var(--ok)", right:'<span class="pill '+(mowRest(s)?"info":prob?"bad":mowing?"ok":paused?"warn":"")+'">'+esc(mowLabel(s))+'</span>'},
     img+'<div class="row" style="align-items:flex-end"><div class="grow"><span class="big num">'+f0(s.measure_battery)+'</span><span class="unit">% batteri</span></div><div style="text-align:right"><b class="num">'+(s.mow_blade_height!=null?f0(s.mow_blade_height)+" mm":"–")+'</b><div class="xs muted">klipphöjd</div></div></div>'+
     '<div class="bar" style="margin-top:10px;--bc:'+((s.measure_battery||0)<20?"var(--bad)":"var(--ok)")+'"><i style="width:'+clamp(s.measure_battery||0,0,100)+'%"></i></div>'+
     (prog!=null?'<div class="row xs muted" style="margin-top:10px;justify-content:space-between"><span>Klippningen: '+f0(prog)+' % klart'+(s.measure_mow_area!=null?' av '+f0(s.measure_mow_area)+' m²':'')+'</span><span>'+(s.measure_left_time!=null&&(mowing||paused)?mins(s.measure_left_time)+' kvar':'')+'</span></div><div class="bar" style="margin-top:4px;--bc:var(--info)"><i style="width:'+clamp(prog,0,100)+'%"></i></div>':'')+
@@ -2002,7 +2026,7 @@ function mowerCard(){
     '<div class="btnrow" style="margin-top:14px">'+(mowing?fb(MOWF.pause,"Pausa","pause",1):paused?fb(MOWF.resume,"Fortsätt","play",1):fb(MOWF.start,"Klipp","play",1))+fb(MOWF.dock,"Till dockan","home")+fb(MOWF.stop,"Stoppa","power")+'</div>'+
     '<div class="lbl">Klippläge</div><div class="seg">'+[["economic","Eko"],["standard","Standard"],["performance","Kraft"]].map(m => '<button type="button" data-act="cap" data-id="'+DEV.mower+'" data-cap="mow_cutter_mode" data-v="'+m[0]+'" aria-pressed="'+(s.mow_cutter_mode===m[0])+'">'+m[1]+'</button>').join("")+'</div>'+
     '<div class="row" style="margin-top:12px"><span class="grow">Strålkastare</span><button type="button" class="sw" role="switch" aria-checked="'+!!s.mow_headlamp+'" data-act="toggle" data-id="'+DEV.mower+'" data-cap="mow_headlamp" aria-label="Strålkastare"></button></div>'+
-    '<div class="xs muted" style="margin-top:10px">'+[s.measure_gps_stars!=null?f0(s.measure_gps_stars)+" satelliter":"", s.measure_total_distance!=null?f0(s.measure_total_distance)+" km totalt":"", s.measure_blade_used_time!=null?"knivar använda "+f0(s.measure_blade_used_time)+" h":""].filter(Boolean).join(" · ")+'</div>');
+    '<div class="xs muted" style="margin-top:10px">'+[s.measure_gps_stars!=null?f0(s.measure_gps_stars)+" satelliter":"", s.measure_total_distance!=null?f0(s.measure_total_distance)+" km totalt":"", s.measure_blade_used_time!=null?"knivar använda "+f0(s.measure_blade_used_time)+" h":""].filter(Boolean).join(" · ")+'</div>'+mowRestRow(s));
 }
 function viewMaskiner(){ return '<h1 class="vt">Maskiner</h1><div class="grid"><div class="stack">'+priceCard()+carCard()+'</div><div class="stack">'+vacCard()+'</div><div class="stack">'+mowerCard()+'</div></div>'; }
 
@@ -2219,7 +2243,7 @@ function snowCards(){
   const depthSub = r => r.region+(r.temp!=null?" · "+f0(r.temp)+"°":"")+(r.p3>=1?" · +"+f0(r.p3)+" cm på 3 dygn":"");
   const depth = card({title:"Snödjup, skidorter", ic:"ski", c:"var(--snow)", right:'<button type="button" class="more" data-act="skiall">'+(S.skiAll?"Visa topp 10":"Visa alla "+ski.length)+'</button>'},
     '<div class="seg" style="margin-bottom:10px">'+[["nat","Natursnö"],["pist","I pisten"]].map(x => '<button type="button" data-act="depthmode" data-v="'+x[0]+'" aria-pressed="'+((pm?"pist":"nat")===x[0])+'">'+x[1]+'</button>').join("")+'</div>'+
-    (pm ? (anyPist ? rankList(ski.filter(r => r.pistv != null || S.skiAll), "pistv", "cm", S.skiAll ? ski.length : 10, depthSub) : '<div class="muted" style="padding:12px 0">'+(pj ? 'Ingen av skidorterna rapporterar snödjup i pisterna just nu. De flesta har inte öppnat för säsongen än.' : 'Pistrapporterna hämtas av Homey var tredje timme.')+'</div>')
+    (pm ? (anyPist ? rankList(ski.filter(r => r.pistv != null || S.skiAll), "pistv", "cm", S.skiAll ? ski.length : 10, depthSub) : '<div class="muted" style="padding:12px 0">'+(pj && pj.error ? 'Pistrapporten gick inte att hämta: '+esc(pj.error)+'.' : pj && !(pj.resorts||[]).length ? 'Pistrapporten är tom just nu, så snödjupet i pisterna går inte att visa.' : pj ? 'Ingen av skidorterna har rapporterat snödjup i pisterna de senaste tio dagarna.' : 'Pistrapporterna hämtas av Homey var tredje timme.')+'</div>')
       : (ski.some(r => r.depth >= 1) ? rankList(ski, "depth", "cm", S.skiAll ? ski.length : 10, depthSub) : '<div class="muted" style="padding:12px 0">Modellen visar inget snötäcke på någon av skidorterna ännu.</div>'))+
     '<div class="note">'+(pm ? 'I pisten är skidortens egen rapport av snödjupet i backarna, konstsnö inräknad, via OnTheSnow. Största värdet av dal, mitt och topp visas.' : 'Natursnö är snödjupet i terrängen runt orten enligt vädermodellen, utan konstsnö.')+' Tryck på en ort för mer, och på stjärnan för att spara den bland dina favoriter.</div>');
   const mine = s.rows.filter(r => cfg().ski.includes(r.name));
@@ -2629,6 +2653,18 @@ function route(){
   main.style.transform = ""; main.classList.remove("in-l","in-r"); void main.offsetWidth; main.classList.add(dir);
 }
 function go(step){ const i = vIdx(S.view) + step; if (i < 0 || i >= VIEWS.length) return false; location.hash = VIEWS[i][0]; return true; }
+/* öppna rätt vy och visa just det kort som raden handlar om */
+function jump(to){
+  if (to === "sheet:quiet"){ S.sheet = {kind:"quiet"}; renderSheet(); return; }
+  const p = to.replace("#","").split("/"), other = p[0] !== S.view;
+  if (other) location.hash = p[0];
+  let n = 0; const go = () => {
+    const e = S.view === p[0] && document.getElementById("c-"+p[1]); if (!e){ if (n++ < 20) setTimeout(go, 50); return; }
+    e.scrollIntoView({block:e.offsetHeight > innerHeight*.6 ? "start" : "center", behavior:other || matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth"});
+    e.classList.remove("flash"); void e.offsetWidth; e.classList.add("flash"); setTimeout(() => e.classList.remove("flash"), 2500);
+  };
+  setTimeout(go, other ? 60 : 0);
+}
 function buzz(){ try { if (navigator.vibrate) navigator.vibrate(8); } catch(e){} }
 /* swipe sideways anywhere on the page to change view */
 (function(){
@@ -2672,8 +2708,12 @@ document.addEventListener("click", e => {
   else if (a === "cfg-close"){ S.showCfg = false; render(); }
   else if (a === "cfg-clear"){ try { localStorage.removeItem(CFG_KEY); } catch(_){} location.reload(); }
   else if (a === "refresh") refreshAll(b);
-  else if (a === "flow"){ runFlow(id, b.dataset.done || "Startat", b, b.dataset.type);
+  else if (a === "flow"){ clearTimeout(outT); runFlow(id, b.dataset.done || "Startat", b, b.dataset.type);
     if (id === VACF.pause || id === VACF.resume || id === VACF.dock){ S.vacPend = {paused: id === VACF.pause, docking: id === VACF.dock, until: Date.now() + (id === VACF.dock ? 600000 : 90000)}; setTimeout(() => { render(); if (S.sheet && S.sheet.kind === "vac") renderSheet(); }, 50); [4000, 15000, 45000].forEach(ms => invalidate("list_devices", ms)); } }
+  else if (a === "sheet-go"){ S.sheet = null; renderSheet(); location.hash = b.dataset.to.slice(1); }
+  else if (a === "jump") jump(b.dataset.to);
+  else if (a === "outoff") outOff(b);
+  else if (a === "mowrest"){ saveCfg({mowRest:{s:mowSeason(), on:b.getAttribute("aria-checked") !== "true"}}, b.getAttribute("aria-checked") === "true" ? "Vinterläget är av" : "Yuka är i vinterläge"); if (S.sheet) renderSheet(); }
   else if (a === "mood") act("set_mood", {moodId:id}, "Ljusscenen är på", b);
   else if (a === "scene") applyScene(id, b);
   else if (a === "nibe") nibeSet(b.dataset.cap, !nibeOn(b.dataset.cap), b);
