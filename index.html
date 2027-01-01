@@ -352,6 +352,11 @@ main.in-l{animation:inL .26s cubic-bezier(.2,.8,.2,1)}
 main.in-r{animation:inR .26s cubic-bezier(.2,.8,.2,1)}
 @keyframes inL{from{opacity:0;transform:translateX(56px)}to{opacity:1;transform:none}}
 @keyframes inR{from{opacity:0;transform:translateX(-56px)}to{opacity:1;transform:none}}
+.kid .nav,.kid .pager{display:none!important}.kid .led{pointer-events:none}
+.kids{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px}
+.kid-b{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:118px;padding:12px 8px;border-radius:20px;background:var(--surface-2);color:var(--muted);text-align:center;line-height:1.2;overflow-wrap:anywhere;box-shadow:inset 0 0 0 1px var(--line)}
+.kid-b b{color:var(--ink);font-size:15px}.kid-b.m{min-height:92px;color:var(--pink)}
+.kid-b.on{color:var(--k);background:color-mix(in srgb,var(--k) 20%,var(--surface-2));box-shadow:inset 0 0 0 2px var(--k),0 0 22px -8px var(--k)}
 .pager{display:flex;justify-content:center;gap:6px;margin:18px 0 0}
 .pager i{width:14px;height:3px;border-radius:2px;background:var(--surface-3);transition:all .25s}
 .pager i.on{width:30px;background:var(--led);box-shadow:0 0 10px var(--violet)}
@@ -1082,6 +1087,7 @@ function renderSheetBody(){
   if (S.sheet.kind === "match"){ host.innerHTML = matchSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "lmatch"){ host.innerHTML = lmatchSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "uh" || S.sheet.kind === "uhadd"){ const h = S.sheet.kind === "uh" ? uhSheet() : uhAddSheet(); if (!h) S.sheet = null; host.innerHTML = h; if (h) bindSheetDrag(); return; }
+  if (S.sheet.kind === "home"){ host.innerHTML = homeSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "quiet"){ host.innerHTML = quietSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "bus"){ host.innerHTML = busSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "wx"){ const w = wxData(); if (!w || !w.daily){ S.sheet = null; host.innerHTML = ""; return; } host.innerHTML = wxSheet(w, S.sheet.k, S.sheet.i); bindSheetDrag(); return; }
@@ -1486,10 +1492,76 @@ function shortcutsCard(){
   if (ev){ const c = compOf(ev), opp = c && c.competitors.find(x=>!isHam(x)); if (opp) b += row("#sport","ball","var(--accent)","Hammarby"+(h.live?" spelar nu":""), 'mot '+esc(opp.team.shortDisplayName||opp.team.displayName)+' · '+dShort.format(Date.parse(ev.date))+' '+tFmt.format(Date.parse(ev.date))); }
   return b ? card({title:"Genvägar", ic:"chev"}, '<div class="list">'+b+'</div>') : "";
 }
-function viewHem(){
+/* ---------- glömt på: larmet är på men något är igång inne (samma regler som flödet "Larm: glömt på") ---------- */
+const FG_AWAY = ["5a3ed0c0","5da1b1e1","55d4dfef","2475a7af"], FG_FLOOR = 22;  /* lampor som bortaläget tänder, och golvvärmens vanliga temperatur */
+const ownTimer = d => d.id.startsWith("6cfa2a15");  /* uttaget Akvarium har egen timer */
+function forgot(){
+  const al = alarmInfo(), lh = getVarJSON(VAR_ALH), l = lh && lh.log && lh.log[0]; if (!al || al.state !== "armed" || al.trouble.length || !l || l.s !== "armed" || Date.now() - l.t < 2*60000) return null;
+  const aw = awayInfo().on, L = lights().filter(d => d.state.onoff === true && zoneOf(d) !== "Trädgård" && !ownTimer(d) && !(aw && FG_AWAY.some(x => d.id.startsWith(x))));
+  const f = (dev(DEV.floor)||{}).state, floor = f && f.onoff === true && f.target_temperature > FG_FLOOR ? f.target_temperature : null;
+  return L.length || floor != null ? {L, floor, t:l.t} : null;
+}
+function forgotCard(){
+  const f = S.devices && forgot(); if (!f) return "";
+  return card({id:"glomt", title:"Glömt på?", ic:"alert", c:"var(--warn)", right:'<span class="pill warn">Larmat sedan '+tFmt.format(f.t)+'</span>'},
+    '<div class="list">'+f.L.map(d => '<div class="li"><span style="color:var(--lamp)">'+ic("bulb",18)+'</span><span class="grow"><b>'+esc(d.name)+'</b><div class="small muted">'+esc(zoneOf(d))+'</div></span></div>').join("")+
+    (f.floor != null ? '<div class="li"><span style="color:var(--bad)">'+ic("therm",18)+'</span><span class="grow"><b>Golvvärmen på toaletten</b><div class="small muted">Höjd till '+f1(f.floor)+'°</div></span></div>' : '')+'</div>'+
+    '<button type="button" class="btn pri" style="width:100%;margin-top:12px" data-act="forgotoff">'+(f.L.length ? (f.L.length > 1 ? "Släck alla "+f.L.length : "Släck lampan")+(f.floor != null ? " och sänk golvvärmen" : "") : "Sänk till "+FG_FLOOR+"°")+'</button>');
+}
+function forgotOff(b){
+  const f = forgot(); if (!f) return; const m = {}; f.L.forEach(d => m[d.id] = {onoff:false}); if (f.floor != null) m[DEV.floor] = {target_temperature:FG_FLOOR};
+  setCaps(m, [f.L.length ? (f.L.length > 1 ? "Släckte "+f.L.length+" lampor" : "Släckte lampan") : "", f.floor != null ? "golvvärmen är sänkt" : ""].filter(Boolean).join(", ").replace(/^./, c => c.toUpperCase()), b);
+}
+/* ---------- egna val för Hem, sparas på den här enheten ---------- */
+const HOME = [["buss","Bussen vid Tullen",busCard],["snabb","Snabbval",quickCard],["koll","Att hålla koll på",watchCard],["kal","Kalender och matcher",agendaCard],["larm","Larm",alarmCard],["kam","Kameror",cameraCard],["genv","Genvägar",shortcutsCard],["el","El just nu",energyCard],["pris","Elpriset",priceChartCard],["tvatt","Tvätt och disk",washCard],["vecka","Veckans energi",weekCard],["elhist","Elförbrukning över tid",powerHistCard],["elman","El per månad",elMonthCard]];
+const HOME_KEY = "lilltjara.home", KID_KEY = "lilltjara.barn";
+function homeCfg(){
+  if (!S.home){ const c = tvLS.get(HOME_KEY, null) || {}; S.home = {o:Array.isArray(c.o) ? c.o : null, h:Array.isArray(c.h) ? c.h : []}; }
+  const all = HOME.map(x => x[0]), o = (S.home.o || all).filter((k,i,a) => all.includes(k) && a.indexOf(k) === i);
+  all.forEach((k,i) => { if (!o.includes(k)) o.splice(i ? o.indexOf(all[i-1])+1 : 0, 0, k); });  /* kort som tillkommit senare hamnar på sin vanliga plats */
+  return {o, h:S.home.h.filter(k => k !== "koll"), own:!!S.home.o || S.home.h.length > 0};
+}
+function homeSave(o, h){ S.home = {o, h}; tvLS.set(HOME_KEY, S.home); render(); if (S.sheet) renderSheet(); }
+function homeMove(k, d){ const c = homeCfg(), i = c.o.indexOf(k), j = i+d; if (i < 0 || j < 0 || j >= c.o.length) return; c.o.splice(i, 1); c.o.splice(j, 0, k); homeSave(c.o, c.h); }
+function homeSheet(){
+  const c = homeCfg(), nm = k => HOME.find(x => x[0] === k)[1], kid = tvLS.get(KID_KEY, false) === true;
+  const mv = (k, d, dis) => '<button type="button" class="iconbtn" style="width:40px;height:40px;font-size:18px'+(dis ? ";opacity:.3" : "")+'" data-act="homemove" data-k="'+k+'" data-v="'+d+'" aria-label="Flytta '+nm(k)+(d < 0 ? " uppåt" : " nedåt")+'"'+(dis ? " disabled" : "")+'>'+(d < 0 ? "↑" : "↓")+'</button>';
+  return sheetFrame("Korten på Hem", "Gäller bara på den här enheten", "",
+    '<div class="list" style="margin-top:8px">'+c.o.map((k,i) => { const on = !c.h.includes(k); return '<div class="li"><span class="grow'+(on ? "" : " muted")+'" style="font-weight:600">'+nm(k)+(k === "koll" ? '<div class="xs muted" style="font-weight:400">Syns bara när något behöver ses över</div>' : '')+'</span>'+mv(k, -1, !i)+mv(k, 1, i === c.o.length-1)+
+      (k === "koll" ? '<span style="width:50px"></span>' : '<button type="button" class="sw" role="switch" aria-checked="'+on+'" data-act="homehide" data-k="'+k+'" aria-label="Visa '+nm(k)+'"></button>')+'</div>'; }).join("")+'</div>'+
+    (c.own ? '<button type="button" class="btn" style="width:100%;margin-top:14px" data-act="homereset">Återställ till det vanliga</button>' : '')+
+    '<div class="lbl">Barnvyn</div><div class="row"><span class="grow"><b>Starta i barnvyn</b><div class="xs muted">Bra på barnens egen platta eller telefon</div></span><button type="button" class="sw" role="switch" aria-checked="'+kid+'" data-act="kidstart" aria-label="Starta i barnvyn"></button></div>');
+}
+function watchCard(){
   const a = S.devices ? alerts() : [];
-  const al = a.length ? card({title:"Att hålla koll på", ic:"alert", c:"var(--warn)", right:'<span class="pill warn num">'+a.length+'</span>'}, '<div class="list">'+a.map(x => '<'+(x.href?'button type="button" data-act="jump" data-to="'+x.href+'" style="width:100%;text-align:left"':'div')+' class="li"><span class="dot '+(x.cls==="info"?"":x.cls)+'" style="'+(x.cls==="info"?"background:var(--info)":"")+'"></span><span class="grow">'+esc(x.text)+'</span></'+(x.href?"button":"div")+'>').join("")+'</div>') : "";
-  return '<div class="grid"><div class="stack">'+heroCard()+busCard()+quickCard()+'</div><div class="stack">'+al+agendaCard()+alarmCard()+cameraCard()+shortcutsCard()+'</div><div class="stack">'+energyCard()+priceChartCard()+washCard()+weekCard()+powerHistCard()+elMonthCard()+'</div></div>';
+  return a.length ? card({title:"Att hålla koll på", ic:"alert", c:"var(--warn)", right:'<span class="pill warn num">'+a.length+'</span>'}, '<div class="list">'+a.map(x => '<'+(x.href?'button type="button" data-act="jump" data-to="'+x.href+'" style="width:100%;text-align:left"':'div')+' class="li"><span class="dot '+(x.cls==="info"?"":x.cls)+'" style="'+(x.cls==="info"?"background:var(--info)":"")+'"></span><span class="grow">'+esc(x.text)+'</span></'+(x.href?"button":"div")+'>').join("")+'</div>') : "";
+}
+function viewHem(){
+  const c = homeCfg(), fn = k => HOME.find(x => x[0] === k)[2](), foot = '<div class="btnrow" style="margin-top:16px"><button type="button" class="btn" data-act="homesheet">'+ic("gear",16)+'Ändra korten på Hem</button><a class="btn" href="#barn">'+ic("ball",16)+'Barnvy</a></div>';
+  if (c.own) return '<div class="grid">'+heroCard()+forgotCard()+c.o.filter(k => !c.h.includes(k) || S.homeShow === k).map(fn).join("")+'</div>'+foot;
+  return '<div class="grid"><div class="stack">'+heroCard()+forgotCard()+busCard()+quickCard()+'</div><div class="stack">'+watchCard()+agendaCard()+alarmCard()+cameraCard()+shortcutsCard()+'</div><div class="stack">'+energyCard()+priceChartCard()+washCard()+weekCard()+powerHistCard()+elMonthCard()+'</div></div>'+foot;
+}
+/* ---------- barnvy: lampor, musik, buss och matcher ---------- */
+const KID_FAVS = ["30","21","31","32","27","15"];
+function kidMatches(){
+  const now = Date.now(), out = [], opp = (ev, me) => ((compOf(ev)||{}).competitors||[]).find(x => !me(x)), old = now - 3*3600000;
+  LOCAL.forEach(t => { const d = parseLaget((S.vars[t.v]||{}).value), x = d && d.next && svDate(d.next.when, now); if (x && x.t > old) out.push({t:x.t, a:t.title, b:d.next.opp, p:d.next.place||"", c:t.c}); });
+  const h = hamEvents(), e = h.live || h.next, o = e && opp(e, isHam); if (o) out.push({t:Date.parse(e.date), a:"Hammarby", b:o.team.shortDisplayName||o.team.displayName, p:"", c:"#14a35b"});
+  const s = sweData().evs.filter(x => stOf(x) !== "post" && Date.parse(x.date) > old).sort((x,y) => Date.parse(x.date)-Date.parse(y.date))[0], so = s && opp(s, isSwe); if (so) out.push({t:Date.parse(s.date), a:"Sverige", b:land(so.team.shortDisplayName||so.team.displayName), p:"", c:"#fecc02"});
+  return out.filter(x => !isNaN(x.t)).sort((x,y) => x.t-y.t);
+}
+function viewBarn(){
+  const back = '<a class="btn" href="#hem" style="margin-left:auto">Vanliga appen</a>', head = '<div class="row" style="margin-bottom:14px"><div><div class="muted">'+greeting()+'!</div><div class="big num" id="clock" style="font-size:44px">'+tFmt.format(new Date())+'</div></div>'+back+'</div>';
+  if (!S.devices) return head+card({}, skel(4));
+  const L = lights().filter(d => zoneOf(d) !== "Trädgård" && !ownTimer(d)).sort((a,b) => zoneOf(a).localeCompare(zoneOf(b),"sv") || a.name.localeCompare(b.name,"sv"));
+  const lamps = card({title:"Lampor", ic:"bulb", c:"var(--lamp)"}, '<div class="kids">'+L.map(d => { const on = !!d.state.onoff; return '<button type="button" class="kid-b'+(on ? " on" : "")+'" style="--k:'+(lampCss(d)||"var(--lamp)")+'" data-act="toggle" data-id="'+d.id+'" data-cap="onoff" aria-pressed="'+on+'">'+ic("bulb",34)+'<b>'+esc(d.name)+'</b><span class="xs">'+esc(zoneOf(d))+'</span></button>'; }).join("")+'</div>');
+  const to = FAV_TO.find(f => f.id === S.favTo) || FAV_TO[0], sp = dev(to.id), pl = sp && sp.state.speaker_playing === true;
+  const music = card({title:"Musik", ic:"music", c:"var(--pink)"}, '<div class="seg">'+FAV_TO.map(f => '<button type="button" data-act="favto" data-id="'+f.id+'" aria-pressed="'+(f.id === to.id)+'">'+f.name+'</button>').join("")+'</div>'+
+    (sp ? '<div style="text-align:center;margin-top:14px"><b class="ellip" style="display:block;font-size:17px">'+(idle(sp) ? "Tyst just nu" : esc(sp.state.speaker_track))+'</b><div class="small muted ellip">'+(idle(sp) ? "Välj något här nedanför" : (pl ? "Spelar" : "Pausad")+(sp.state.speaker_artist ? " · "+esc(sp.state.speaker_artist) : ""))+'</div></div><div class="row" style="margin-top:12px;justify-content:center">'+ctrls(sp, true)+'</div>'+volRow(sp) : '')+
+    '<div class="kids" style="margin-top:14px">'+KID_FAVS.map(i => FAVS.find(f => f[0] === i)).filter(Boolean).map(f => '<button type="button" class="kid-b m" data-act="fav" data-id="'+f[0]+'" data-label="'+esc(f[1])+'">'+ic(f[2] === "r" ? "music" : "play",28)+'<b>'+esc(f[1])+'</b></button>').join("")+'</div>');
+  const M = kidMatches(), dd = t => { const n = Math.round((Date.parse(ymd(t)) - Date.parse(ymd()))/864e5); return n === 0 ? "Idag" : n === 1 ? "Imorgon" : n > 1 ? dShort.format(t)+", om "+n+" dagar" : "Igår"; };
+  const games = card({title:"Nästa matcher", ic:"ball", c:"var(--ok)"}, M.length ? '<div class="list">'+M.map(x => '<div class="li"><span style="width:6px;align-self:stretch;border-radius:3px;background:'+x.c+'"></span><span class="grow"><b style="font-size:16px">'+esc(x.a)+' – '+esc(x.b)+'</b><div class="small muted">'+dd(x.t)+' · '+tFmt.format(x.t)+(x.p ? " · "+esc(x.p) : "")+'</div></span></div>').join("")+'</div>' : '<div class="muted">Inga matcher inlagda just nu.</div>');
+  return head+'<div class="grid"><div class="stack">'+lamps+'</div><div class="stack">'+music+'</div><div class="stack">'+busCard()+games+'</div></div>';
 }
 
 /* ---------- climate ---------- */
@@ -1536,7 +1608,7 @@ function tProfile(name){
 }
 const TSTOPS = [[-1e9,"#4c7dff"],[-5,"#45b2f0"],[5,"#3fc3b0"],[17,"#3fbf74"],[22.5,"#f0b429"],[25,"#f0703c"]];
 function tempChart(d, name){
-  const pr = tProfile(name), step = d.step, t0 = d.from, pts = [];
+  const pr = d.pr || tProfile(name), step = d.step, t0 = d.from, pts = [];
   d.v.forEach((v,i) => { if (v != null) pts.push({t:t0+i*step, v}); });
   if (pts.length < 2) return '<div class="muted small">Homey har inga mätvärden från den här givaren för perioden ännu.</div>';
   const vals = pts.map(p => p.v), mn = Math.min(...vals), mx = Math.max(...vals), avg = vals.reduce((s,v)=>s+v,0)/vals.length;
@@ -1577,6 +1649,28 @@ function tempHistCard(T, short){
   else body = histBlockBody("homey:device:"+sel.id+":measure_temperature", v => f1(v)+"°", "#2ccfff");
   return card({title:"Temperatur över tid", ic:"therm", c:"var(--accent)", right: sel.state.measure_temperature!=null ? '<span class="pill num">'+f1(sel.state.measure_temperature)+'°</span>' : ""}, pick+seg+body);
 }
+/* ---------- Nibe över tid, från flödet "App: Nibe över tid" ---------- */
+const NB_VAR = "a43467b4-0f00-4271-a847-fd79131f4a9c", NB_S = {vv:["Varmvatten",{lo:40,hi:60}], fram:["Framledning",{lo:15,hi:45}], inne:["Inne",{lo:17,hi:25}]}, NB_R = {d1:"24 timmar", d7:"7 dygn", d31:"31 dygn"};
+function nibeHistCard(){
+  if (!dev(DEV.nibe)) return "";
+  const o = {id:"nibetid", title:"Nibe över tid", ic:"therm", c:"var(--warn)"}, j = getVarJSON(NB_VAR), r = S.nbRes||"d1", q = S.nbSer||"vv", p = j && j[r]; if (!p) return card(o, '<div class="muted small">Homey samlar in värden från pumpen. De syns här snart.</div>');
+  const seg = (act, m, v, t) => '<div class="seg" style="margin-bottom:8px">'+Object.keys(m).map(k => '<button type="button" data-act="'+act+'" data-v="'+k+'" aria-pressed="'+(k === v)+'">'+t(m[k])+'</button>').join("")+'</div>';
+  const today = ymd(), D = j.days||{}, hrs = d => ((d.vv||0)+(d.v||0))/60, full = d => (d.n||0) >= 20*60, keys = Array.from({length:14}, (_, i) => ymd(Date.now() - (13-i)*864e5)), ran = keys.filter(k => D[k] && D[k].n > 0);
+  let b = seg("nbser", NB_S, q, x => x[0])+seg("nbres", NB_R, r, x => x)+tempChart({from:p.from, step:p.step, v:(p.s||{})[q]||[], pr:NB_S[q][1]}, NB_S[q][0]);
+  const W = 340, H = 128, bw = W/14, max = Math.max(4, ...ran.map(k => hrs(D[k]))), hh = v => v/max*(H-36);
+  b += '<div class="lbl">Kompressorn per dygn</div><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block" role="img" aria-label="Timmar som kompressorn gått per dygn, de senaste 14 dygnen"><line x1="0" x2="'+W+'" y1="'+(H-18)+'" y2="'+(H-18)+'" stroke="#8f9dc6" stroke-opacity=".25"/>'+keys.map((k,i) => { const d = D[k], X = i*bw, rect = (y, h, c) => h > .4 ? '<rect x="'+(X+bw*.18).toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+(bw*.64).toFixed(1)+'" height="'+h.toFixed(1)+'" rx="2" fill="'+c+'" fill-opacity="'+(k === today || !full(d) ? .55 : .95)+'"/>' : "";
+    const a = d && d.n > 0 ? hh((d.v||0)/60) : 0, w = d && d.n > 0 ? hh((d.vv||0)/60) : 0;
+    return (a+w ? rect(H-18-a, a, "#ffc355")+rect(H-18-a-w, Math.max(0, w-(a ? 1.5 : 0)), "#2ccfff") : "")+(d && d.n > 0 ? '<text x="'+(X+bw/2).toFixed(1)+'" y="'+(H-22-a-w).toFixed(1)+'" font-size="9.5" text-anchor="middle" fill="var(--ink)" font-weight="600">'+(hrs(d) < 9.95 ? f1(hrs(d)) : f0(hrs(d)))+'</text>' : "")+
+      '<text x="'+(X+bw/2).toFixed(1)+'" y="'+(H-4)+'" font-size="10" text-anchor="middle" fill="var(--'+(k === today ? "ink" : "muted")+')">'+(+k.slice(8))+'</text>'; }).join("")+'</svg>';
+  const sw = c => '<i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:'+c+';margin-right:5px"></i>';
+  b += '<div class="row xs muted" style="gap:14px;margin:4px 0 10px"><span>'+sw("#ffc355")+'Värme, timmar</span><span>'+sw("#2ccfff")+'Varmvatten, timmar</span></div>';
+  const done = Object.keys(D).filter(k => k < today).sort().slice(-7), fd = done.filter(k => full(D[k])), sd = done.filter(k => D[k].s != null), avg = (a, f) => a.reduce((s,k) => s+f(D[k]), 0)/a.length, tile = (k, v, u, s) => '<div class="tile"><div class="k">'+k+'</div><div class="v num">'+v+'<span class="unit">'+u+'</span></div><div class="s">'+s+'</div></div>', dn = a => a.length === 1 ? "ett dygn" : "snitt "+a.length+" dygn";
+  const vv = ((p.s||{}).vv||[]).filter(v => v != null);
+  b += '<div class="tiles">'+(sd.length ? tile("Starter per dygn", f0(avg(sd, d => d.s)), "st", dn(sd)) : "")+(fd.length ? tile("Gångtid per dygn", f1(avg(fd, hrs)), "h", dn(fd)) : "")+(vv.length ? tile("Varmvatten lägst", f1(Math.min(...vv)), "°", "senaste "+NB_R[r]) : "")+'</div>';
+  const first = Object.keys(D).filter(k => D[k].n > 0).sort()[0];
+  if (first && fd.length < 7) b += '<div class="note">Gångtiden räknas sedan '+dShort.format(Date.parse(first+"T12:00:00"))+', så staplarna fylls på efter hand.</div>';
+  return card(o, b);
+}
 /* ---------- Nibe F370 ---------- */
 /* flödet "Ventilation: höj 45 min" sparar sluttiden i ventTill, och "Duschventilation: Toalett" stänger av när tiden är ute */
 const NIBE = {vent45:"481aba01-1361-4fee-8451-2c9878b9db3e", ventTill:"fe84c298-287a-45ee-9da5-a84cb9789971", alarm:"8be1ba2e-3e0d-4778-8463-97eec4c181d2", lux:"state_button.temp_lux", vent:"state_button.ventilation_boost"};
@@ -1611,7 +1705,7 @@ function viewKlimat(){
   const tile = (d, extra) => '<div class="tt" style="--tc:'+tCol(d.state.measure_temperature)+'"><div class="xs muted ellip">'+esc(short(d.name))+'</div><div class="mid num" style="font-size:22px">'+f1(d.state.measure_temperature)+'°</div>'+(d.state.measure_humidity!=null?'<div class="xs muted num">'+f0(d.state.measure_humidity)+' % fukt</div>':'')+(quietMin(d)?'<div class="xs" style="color:var(--warn)">tyst i '+quietTxt(quietMin(d))+'</div>':'')+(extra||"")+'</div>';
   const live = inne.filter(d => !quietMin(d)), avg = live.length ? live.reduce((s,d)=>s+d.state.measure_temperature,0)/live.length : null;
   const se = (dev(DEV.sensibo)||{}).state, fl = (dev(DEV.floor)||{}).state;
-  let ctl = nibeCard();
+  let ctl = nibeCard()+nibeHistCard();
   if (se){
     const modes = [["heat","Värme"],["cool","Kyla"],["auto","Auto"],["fan","Fläkt"]], fans = [["quiet","Tyst"],["low","Låg"],["medium","Mellan"],["high","Hög"],["auto","Auto"]];
     ctl += card({id:"luft", title:"Luftvärmepump i hallen", ic:"therm", c:"var(--info)", right:'<button type="button" class="sw" role="switch" aria-checked="'+!!se.se_onoff+'" data-act="toggle" data-id="'+DEV.sensibo+'" data-cap="se_onoff" aria-label="Luftvärmepump på eller av"></button>'},
@@ -2781,7 +2875,7 @@ function viewSport(){
 }
 
 /* ---------- render + events ---------- */
-const VIEWFN = {hem:viewHem, ljus:viewLjus, klimat:viewKlimat, media:viewMedia, maskiner:viewMaskiner, vader:viewVader, sport:viewSport};
+const VIEWFN = {hem:viewHem, ljus:viewLjus, klimat:viewKlimat, media:viewMedia, maskiner:viewMaskiner, vader:viewVader, sport:viewSport, barn:viewBarn};
 function banner(){
   if (S.noMcp && S.local) return "";
   if (S.noMcp) return '<div class="banner"><span>'+ic("plug",18)+'</span><div>Appen pratar med hemmet genom din Homey-koppling i Claude. Öppna den i Claude och godkänn Homey så fylls allt med livedata och knapparna börjar fungera.</div></div>';
@@ -2804,6 +2898,7 @@ try { TWO.addEventListener("change", () => render()); } catch(_){ }
 const fixX = () => { if (window.scrollX) window.scrollTo(0, window.scrollY); };
 window.addEventListener("resize", fixX); window.addEventListener("orientationchange", () => setTimeout(fixX, 300)); document.addEventListener("animationend", fixX);
 function render(){
+  document.body.classList.toggle("kid", S.view === "barn");
   { const ae = document.activeElement; if (S.dragging || (ae && ae.tagName === "INPUT" && ae.type !== "range" && ae.closest && ae.closest("#main"))){ S.dirty = true; return; } }
   if (S.priceLampLocal != null && (S.vars[VAR.priceLamp]||{}).value === S.priceLampLocal) S.priceLampLocal = null;
   if (S.uhLocal && JSON.stringify({items:S.uhLocal}) === (S.vars[UH_VAR]||{}).value) S.uhLocal = null;
@@ -2812,7 +2907,7 @@ function render(){
   const main = $("#main"), keep = {}; main.querySelectorAll("[data-keep]").forEach(e => keep[e.dataset.keep] = [e.scrollLeft, e.scrollTop]);
   let html; try { html = S.showCfg ? settingsCard() : (VIEWFN[S.view]||viewHem)(); } catch(e){ html = '<div class="banner warn"><div>Den här vyn kunde inte ritas: '+esc(e.message)+'</div></div>'; if (window.console) console.error(e); }
   const vi = VIEWS.findIndex(v => v[0] === S.view);
-  html = html.replace('<h1 class="vt">', '<h1 class="vt"><span class="no num">'+String(vi+1).padStart(2,"0")+'</span>');
+  if (vi >= 0) html = html.replace('<h1 class="vt">', '<h1 class="vt"><span class="no num">'+String(vi+1).padStart(2,"0")+'</span>');
   main.innerHTML = banner() + html + '<div class="pager" aria-hidden="true">'+VIEWS.map((v,i) => '<i'+(i===vi?' class="on"':'')+'></i>').join("")+'</div>';
   reflow(main);
   const led = $("#led"), onL = lights().filter(d => d.state.onoff);
@@ -2855,14 +2950,16 @@ const vIdx = v => VIEWS.findIndex(x => x[0] === v);
 function route(){
   const h = (location.hash||"").replace("#",""), v = VIEWFN[h] ? h : "hem"; if (v === S.view) return;
   const dir = vIdx(v) > vIdx(S.view) ? "in-l" : "in-r", main = $("#main");
+  if (v !== "hem") S.homeShow = null;
   S.view = v; S.confirmDisarm = false; S.dragging = false; render(); window.scrollTo(0,0);
   main.style.transform = ""; main.classList.remove("in-l","in-r"); void main.offsetWidth; main.classList.add(dir);
 }
-function go(step){ const i = vIdx(S.view) + step; if (i < 0 || i >= VIEWS.length) return false; location.hash = VIEWS[i][0]; return true; }
+function go(step){ if (S.view === "barn") return false; const i = vIdx(S.view) + step; if (i < 0 || i >= VIEWS.length) return false; location.hash = VIEWS[i][0]; return true; }
 /* öppna rätt vy och visa just det kort som raden handlar om */
 function jump(to){
   if (to === "sheet:quiet"){ S.sheet = {kind:"quiet"}; renderSheet(); return; }
   const p = to.replace("#","").split("/"), other = p[0] !== S.view;
+  if (p[0] === "hem" && homeCfg().h.includes(p[1])){ S.homeShow = p[1]; if (!other) render(); }  /* dolt kort visas när en varning pekar på det */
   if (other) location.hash = p[0];
   let n = 0; const go = () => {
     const e = S.view === p[0] && document.getElementById("c-"+p[1]); if (!e){ if (n++ < 20) setTimeout(go, 50); return; }
@@ -2878,7 +2975,7 @@ function buzz(){ try { if (navigator.vibrate) navigator.vibrate(8); } catch(e){}
   /* rows that scroll sideways themselves (posters, chips, webcams) keep the swipe, so it doesn't change page */
   const hScroll = el => { for (let n = el; n && n !== main; n = n.parentElement){ if (n.scrollWidth > n.clientWidth + 2){ const o = getComputedStyle(n).overflowX; if (o === "auto" || o === "scroll") return true; } } return false; };
   const skip = el => !!(el.closest && el.closest('input,.pad,.hours,.tw,.favs,.scrim,.pbars,.tvrow,.chips,.camrow')) || hScroll(el);
-  main.addEventListener("touchstart", e => { if (e.touches.length !== 1 || S.sheet || skip(e.target)){ live = false; return; } live = true; lock = null; sx = e.touches[0].clientX; sy = e.touches[0].clientY; t0 = Date.now(); }, {passive:true});
+  main.addEventListener("touchstart", e => { if (e.touches.length !== 1 || S.sheet || S.view === "barn" || skip(e.target)){ live = false; return; } live = true; lock = null; sx = e.touches[0].clientX; sy = e.touches[0].clientY; t0 = Date.now(); }, {passive:true});
   main.addEventListener("touchmove", e => {
     if (!live) return; const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
     if (lock == null && (Math.abs(dx) > 12 || Math.abs(dy) > 12)) lock = Math.abs(dx) > Math.abs(dy)*1.4 ? "x" : "y";
@@ -3005,6 +3102,14 @@ document.addEventListener("click", e => {
   else if (a === "away-cancel"){ S.confirmAway = false; render(); }
   else if (a === "away-on"){ setAway(true, b); }
   else if (a === "away-off"){ setAway(false, b); }
+  else if (a === "forgotoff") forgotOff(b);
+  else if (a === "homesheet"){ S.sheet = {kind:"home"}; renderSheet(); }
+  else if (a === "homemove") homeMove(b.dataset.k, Number(b.dataset.v));
+  else if (a === "homehide"){ const c = homeCfg(), k = b.dataset.k; homeSave(c.o, c.h.includes(k) ? c.h.filter(x => x !== k) : c.h.concat([k])); }
+  else if (a === "homereset") homeSave(null, []);
+  else if (a === "kidstart"){ tvLS.set(KID_KEY, tvLS.get(KID_KEY, false) !== true); renderSheet(); }
+  else if (a === "nbser"){ S.nbSer = b.dataset.v; render(); }
+  else if (a === "nbres"){ S.nbRes = b.dataset.v; render(); }
   else if (a === "batall"){ S.batAll = !S.batAll; render(); }
   else if (a === "wk"){ S.wkOff = Math.max(0, Number(b.dataset.v)); render(); }
   else if (a === "el-month"){ S.elM = Number(b.dataset.v); render(); }
@@ -3058,7 +3163,7 @@ setInterval(() => { const c = $("#clock"); if (c) c.textContent = tFmt.format(ne
 setInterval(() => { if (!S.dragging && !S.sheet && document.visibilityState !== "hidden") render(); }, 60000);
 $("#mark").innerHTML = ic("home",18); $("#refreshBtn").innerHTML = ic("refresh",18); $("#cfgBtn").innerHTML = ic("gear",18);
 if (typeof window.__TEST__ === "function") window.__TEST__({S, indexDevices, render, VIEWFN, renderSheet, snowData, applyScene});
-{ const h = (location.hash||"").replace("#",""); if (VIEWFN[h]) S.view = h; }
+{ const h = (location.hash||"").replace("#",""); if (VIEWFN[h]) S.view = h; else if (!h && tvLS.get(KID_KEY, false) === true){ S.view = "barn"; location.hash = "barn"; } }
 boot();
 })();
 </script>
