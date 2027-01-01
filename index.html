@@ -439,6 +439,7 @@ const wdFmt = new Intl.DateTimeFormat("sv-SE",{weekday:"short",timeZone:"UTC"});
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
 const todayStr = () => new Date().toLocaleDateString("sv-SE",{timeZone:TZ});
 const P = {
+  wash:'<rect x="4" y="3" width="16" height="18" rx="2.5"/><circle cx="12" cy="13.5" r="4.5"/><path d="M7.5 6.5h2M15 6.5h1.5"/><path d="M9 13.5c1-.9 2-.9 3 0s2 .9 3 0"/>',
   check:'<path d="M9 5h10M9 12h10M9 19h10"/><path d="M3 5l1.2 1.2L6.5 4M3 12l1.2 1.2L6.5 11M3 19l1.2 1.2L6.5 18"/>',
   search:'<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
   home:'<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.8V20h13V9.8"/>',
@@ -1324,6 +1325,84 @@ function cameraCard(){
     '<div class="list">'+c.map(row).join("")+'</div><div class="note">Reglaget slår av och på rörelsedetekteringen. Är den av kommer inga notiser från kameran. Livebild finns i Homey-appen under Mer, Dashboards, Kameror.</div>'+
       (S.local && /Android|iPhone|iPad/i.test(navigator.userAgent) ? '<div class="btnrow" style="margin-top:10px"><a class="btn pri" style="text-decoration:none;justify-content:center" href="homey://">'+ic("cam",14)+'Öppna Homey</a></div>' : ''));
 }
+/* ---------- best time for laundry and dishes: cheapest start hour, daytime first because machines should not run unattended at night ---------- */
+const WASH = [["Diskmaskin",3,1],["Tvättmaskin",2,1],["Torktumlare",2,2]];
+const hourOf = t => +new Intl.DateTimeFormat("sv-SE",{hour:"2-digit",hourCycle:"h23",timeZone:TZ}).format(t), dayKey = t => new Intl.DateTimeFormat("sv-SE",{timeZone:TZ}).format(t);
+const krTxt = v => v < 1 ? f0(v*100)+" öre" : f1(v)+" kr";
+/* hours when the house usually sells power (last 7 days) and the forecast is reasonably clear: {day, from, to} or null */
+function sunWindow(){
+  const d = (getVarJSON(VAR_EFF)||{}).d7, w = (wxData()||{}).hourly; if (!d || !Array.isArray(d.grid) || !w || !Array.isArray(w.time)) return null;
+  const s = Array(24).fill(0), n = Array(24).fill(0); d.grid.forEach((g,i) => { if (g != null){ const h = hourOf(d.from+i*d.step); s[h] += g; n[h]++; } });
+  const hrs = s.map((x,h) => n[h] >= 4 && x/n[h] < -800 ? h : -1).filter(h => h >= 0); if (hrs.length < 2) return null;
+  const from = hrs[0], to = hrs[hrs.length-1]+1, nowH = hourOf(Date.now());
+  for (const [k, t] of [["idag", Date.now()], ["imorgon", Date.now()+864e5]]){
+    const a = k === "idag" ? Math.max(from, nowH) : from; if (to - a < 2) continue;
+    const c = w.time.map((x,i) => x.slice(0,10) === dayKey(t) && +x.slice(11,13) >= a && +x.slice(11,13) < to ? (w.cloud_cover||[])[i] : null).filter(v => v != null);
+    if (c.length && c.reduce((p,v) => p+v, 0)/c.length < 60) return {day:k, from:a, to};
+  }
+  return null;
+}
+function washCard(){
+  const o = {title:"Tvätt och disk", ic:"wash", c:"var(--ok)", id:"wash"}, all = spot(), nowH = Math.floor(Date.now()/3600000)*3600000;
+  if (!all) return card(o, '<div class="muted">'+(S.noMcp?"Visas när appen är ansluten till Homey.":"Väntar på spotpriser från Homey.")+'</div>');
+  const h = all.filter(x => x.t >= nowH); if (!h.length) return card(o, '<div class="muted">Spotpriserna i Homey är gamla. Tryck på uppdatera.</div>');
+  const two = t => String(hourOf(t)).padStart(2,"0")+":00", when = t => t === nowH ? "Nu" : (dayKey(t) === dayKey(Date.now()) ? "Idag " : "Imorgon ")+two(t);
+  const rows = WASH.map(([name, N, kwh]) => {
+    const win = []; for (let i = 0; i + N <= h.length; i++) if (h[i+N-1].t - h[i].t === (N-1)*3600000) win.push({t:h[i].t, c:h.slice(i,i+N).reduce((a,x) => a+x.v, 0)/N*kwh, day:hourOf(h[i].t) >= 7 && hourOf(h[i].t)+N <= 22});
+    const low = a => a.length ? a.reduce((m,x) => x.c < m.c - .005 ? x : m) : null;
+    const dw = win.filter(x => x.day);
+    return {name, N, kwh, hi:dw.length ? dw.reduce((m,x) => x.c > m.c ? x : m) : null, now:win[0] && win[0].t === nowH ? win[0] : null, d:low(win.filter(x => x.day)), n:low(win.filter(x => !x.day))};
+  });
+  const gain = r => r.now && r.d ? r.now.c - r.d.c : 0, top = Math.max(...rows.map(gain)), has = rows.some(r => r.d), sun = sunWindow();
+  const list = rows.map(r => { const g = gain(r), wait = r.d ? Math.round((r.d.t - nowH)/3600000) : 0, night = r.n && r.d && r.d.c - r.n.c >= .25;
+    return '<div class="li"><span class="grow" style="min-width:0"><b>'+r.name+'</b><div class="small muted">'+(r.d ? (wait ? 'om '+wait+' tim · ' : '')+(g >= .05 ? krTxt(g)+' billigare än nu' : g <= -.05 ? krTxt(-g)+' dyrare än nu' : wait ? 'samma pris som nu' : 'billigast just nu') : 'inga dagtimmar kvar med känt pris')+(night ? '<br>'+(r.n.t === nowH ? 'Nu' : 'Natt '+two(r.n.t))+': '+krTxt(r.d.c - r.n.c)+' billigare än på dagen' : '')+'</div></span><b class="num" style="white-space:nowrap">'+(r.d ? when(r.d.t) : "–")+'</b></div>'; }).join("");
+  const spread = Math.max(...rows.map(r => r.now && r.d ? Math.abs(r.now.c - r.d.c) : 0));
+  const hn = hourOf(nowH), dark = hn >= 22 || hn < 7, wsun = sun && (sun.day === "imorgon" || sun.from > hn);
+  o.right = !has || dark ? "" : wsun ? '<span class="pill warn">Vänta på solen</span>' : top < .25 ? '<span class="pill ok">Bra läge nu</span>' : '<span class="pill warn">Vänta lite</span>';
+  const verdict = !has ? 'Inga dagtimmar kvar idag. Morgondagens priser kommer runt 13:00.' : dark ? 'Här är de bästa tiderna när det blir dag.' : wsun ? 'Vänta gärna på solen, då använder ni er egen el.' : spread < .25 ? 'Det är lika bra att köra nu som att vänta.' : top >= .25 ? 'Ni sparar mest på att vänta med '+rows.reduce((m,r) => gain(r) > gain(m) ? r : m).name.toLowerCase().replace(/(are)?$/, m => m ? 'aren' : 'en')+'.' : 'Det är billigt just nu jämfört med dagen framöver.';
+  const big = rows[rows.length-1], avoid = big.d && big.hi && big.hi.t > nowH && big.hi.c - big.d.c >= .5 ? ' Undvik helst att starta vid '+two(big.hi.t)+(dayKey(big.hi.t) === dayKey(Date.now()) ? '' : ' imorgon')+', då är det som dyrast.' : '';
+  return card(o, '<div class="small" style="margin-bottom:8px">'+verdict+avoid+'</div>'+
+    (sun ? '<div class="tile" style="margin-bottom:8px;box-shadow:inset 0 0 0 1.5px var(--warn)"><div class="k">Solel '+sun.day+'</div><div class="v num">'+String(sun.from).padStart(2,"0")+'–'+String(sun.to).padStart(2,"0")+'</div><div class="s">då brukar ni sälja el och det ser ganska klart ut. Kör gärna maskinerna då.</div></div>' : '')+
+    (sun ? '<div class="lbl">Bara räknat på elpriset</div>' : '')+'<div class="list">'+list+'</div><div class="note">Tiderna ligger mellan 7 och 22, så att maskinerna är klara innan ni sover. Räknat på 3 timmar och 1 kWh för disken, 2 timmar och 1 kWh för tvätten och 2 timmar och 2 kWh för torktumlaren. Spotpris utan moms, elnät och påslag.</div>');
+}
+/* ---------- this week's energy against the week before (flow "App: Veckans energi") ---------- */
+const WK_VAR = "60f547a2-d07f-4361-9c3c-5545fb392f59", WKD = ["mån","tis","ons","tors","fre","lör","sön"], WKDL = ["måndag","tisdag","onsdag","torsdag","fredag","lördag","söndag"];
+function weekData(){
+  const j = getVarJSON(WK_VAR), D = (j && j.days) || {}, all = Object.keys(D).sort(); if (!all.length) return null;
+  const noon = k => Date.parse(k+"T12:00:00Z"), key = t => new Date(t).toISOString().slice(0,10), today = dayKey(Date.now()), dow = (new Date(noon(today)).getUTCDay()+6)%7;
+  const mon = o => noon(today) - (dow + 7*o)*864e5, maxOff = Math.max(0, Math.floor((mon(0) - noon(all[0]))/(7*864e5)));
+  const off = Math.min(S.wkOff != null ? S.wkOff : dow === 0 ? 1 : 0, maxOff), A = Array.from({length:7}, (_, i) => key(mon(off)+i*864e5)), B = Array.from({length:7}, (_, i) => key(mon(off+1)+i*864e5));
+  const val = (k, f) => { const d = D[k]; if (!d) return null; if (f !== "hus") return d[f] == null ? null : d[f]; return d.sol == null || d.car == null || d.exp == null ? null : Math.max(0, d.imp - d.exp + d.sol - d.car); };
+  const sum = (ks, f) => { const v = ks.map(k => val(k, f)); return v.length && v.every(x => x != null) ? v.reduce((a,x) => a+x, 0) : null; };
+  /* only finished days that exist in both weeks are compared */
+  const idx = A.map((k,i) => k < today && D[k] && D[B[i]] ? i : -1).filter(i => i >= 0), have = A.filter(k => D[k]);
+  const cmp = f => { const a = sum(idx.map(i => A[i]), f), b = sum(idx.map(i => B[i]), f); return a == null || b == null ? null : {a, b}; };
+  return {D, A, B, off, maxOff, today, val, sum, idx, have, cmp, mon:mon(off)};
+}
+function weekCard(){
+  const o = {title:"Veckans energi", ic:"bolt", c:"var(--warn)", id:"vecka"}, w = weekData();
+  if (!w) return card(o, '<div class="muted small">'+(S.noMcp ? "Visas när appen är ansluten till Homey." : "Homey räknar ut veckan en gång i timmen. Den syns här snart.")+'</div>');
+  const {A, B, off, today, val} = w, now = off === 0, thu = new Date(w.mon + 3*864e5), wn = 1 + Math.floor((thu - Date.UTC(thu.getUTCFullYear(),0,1))/(7*864e5));
+  const dm = k => +k.slice(8)+" "+MON[+k.slice(5,7)-1], nb = (d, dis, l, t) => '<button type="button" class="iconbtn" style="width:34px;height:34px;font-size:20px'+(dis?";opacity:.3":"")+'" data-act="wk" data-v="'+(off+d)+'" aria-label="'+l+'"'+(dis?" disabled":"")+'>'+t+'</button>';
+  const head = '<div class="row" style="justify-content:space-between;margin-bottom:4px">'+nb(1, off >= w.maxOff, "Veckan innan", "‹")+'<div style="text-align:center"><b>'+(off === 0 ? "Den här veckan" : off === 1 ? "Förra veckan" : "Vecka "+wn)+'</b><div class="xs muted">'+(off < 2 ? "vecka "+wn+" · " : "")+dm(A[0])+' – '+dm(A[6])+'</div></div>'+nb(-1, off === 0, "Veckan efter", "›")+'</div>';
+  const W = 340, H = 138, bw = W/7, max = Math.max(1, ...A.concat(B).map(k => val(k,"imp")||0)), hh = v => v/max*(H-36);
+  const bars = A.map((k,i) => { const a = val(k,"imp"), b = val(B[i],"imp"), X = i*bw, r = (x, wd, v, c, op) => '<rect x="'+(X+x).toFixed(1)+'" y="'+(H-18-hh(v)).toFixed(1)+'" width="'+wd.toFixed(1)+'" height="'+Math.max(1,hh(v)).toFixed(1)+'" rx="2.5" fill="'+c+'" fill-opacity="'+op+'"/>';
+    return (b != null ? r(bw*.12, bw*.3, b, "#8f9dc6", .32) : "")+(a != null ? r(bw*.46, bw*.4, a, "#ffc355", k === today ? .5 : .95)+'<text x="'+(X+bw*.66).toFixed(1)+'" y="'+(H-22-hh(a)).toFixed(1)+'" font-size="10.5" text-anchor="middle" fill="var(--ink)" font-weight="600">'+f0(a)+'</text>' : "")+
+      '<text x="'+(X+bw/2).toFixed(1)+'" y="'+(H-4)+'" font-size="11" text-anchor="middle" fill="var(--'+(k === today ? "ink" : "muted")+')" font-weight="'+(k === today ? 700 : 400)+'">'+WKD[i]+'</text>'; }).join("");
+  const sw = c => '<i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:'+c+';margin-right:5px"></i>';
+  const svg = '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block" role="img" aria-label="Köpt el per dag jämfört med veckan innan">'+bars+'</svg><div class="row xs muted" style="gap:14px;margin:4px 0 10px"><span>'+sw("#ffc355")+'Köpt, kWh</span><span>'+sw("rgba(143,157,198,.4)")+'Veckan innan</span>'+(now ? '<span class="grow" style="text-align:right">Idag pågår</span>' : '')+'</div>';
+  const pct = c => Math.round((c.a-c.b)/c.b*100), diff = (f, u) => { const c = w.cmp(f); if (!c || (u ? false : c.b < 5)) return ""; const d = c.a - c.b; return '<div class="s">'+(u ? (Math.round(d) === 0 ? "lika" : (d > 0 ? "+" : "−")+f0(Math.abs(d))+" "+u) : pct(c) === 0 ? "lika" : (d > 0 ? "+" : "−")+Math.abs(pct(c))+" %")+'</div>'; };
+  const tile = (k, v, u, d) => v == null ? "" : '<div class="tile"><div class="k">'+k+'</div><div class="v num">'+f0(v)+'<span class="unit">'+u+'</span></div>'+(d||"")+'</div>';
+  const exp = w.sum(w.have,"exp"), cost = w.sum(w.have,"cost"), imp = w.sum(w.have,"imp");
+  const tiles = '<div class="tiles">'+tile("Köpt", imp, "kWh", diff("imp"))+tile("Kostnad, ca", cost, "kr", diff("cost","kr"))+tile("Huset utan bilen", w.sum(w.have,"hus"), "kWh", diff("hus"))+tile("Bilen laddade", w.sum(w.have,"car"), "kWh", diff("car"))+tile("Solel", w.sum(w.have,"sol"), "kWh", diff("sol"))+(exp >= .5 ? tile("Sålt", exp, "kWh", diff("exp")) : "")+'</div>';
+  const T = [], ci = w.cmp("imp"), n = w.idx.length, span = n === 7 ? "Hela veckan" : n && w.idx[n-1]-w.idx[0] !== n-1 ? "De "+n+" dagar som går att jämföra" : n ? (n === 1 ? WKDL[w.idx[0]] : WKD[w.idx[0]]+"–"+WKD[w.idx[n-1]]).replace(/^./, c => c.toUpperCase()) : "";
+  if (ci && ci.b){ const p = pct(ci), t = w.cmp("temp"); T.push(span+' köpte ni '+f0(ci.a)+' kWh, '+(p === 0 ? 'lika mycket som' : Math.abs(p)+' % '+(p > 0 ? 'mer' : 'mindre')+' än')+' samma '+(n === 1 ? 'dag' : 'dagar')+' veckan innan.'+(t ? ' Ute var det i snitt '+f0(t.a/n)+'° mot '+f0(t.b/n)+'°.' : '')); }
+  else if (now) T.push("Jämförelsen med förra veckan börjar när första dagen är klar.");
+  const done = A.filter(k => k < today && w.D[k]); if (done.length > 1 && done.every(k => val(k,"cost") != null)){ const m = done.reduce((a,k) => val(k,"cost") > val(a,"cost") ? k : a); T.push("Dyrast var "+WKDL[A.indexOf(m)]+", "+f0(val(m,"cost"))+" kr."); }
+  if (cost != null && w.have.every(k => val(k,"pris") != null)){ const s = w.have.reduce((a,k) => a+val(k,"imp")*val(k,"pris"), 0) - cost; if (Math.abs(s) >= 5) T.push(s > 0 ? "Ni sparade ungefär "+f0(s)+" kr på att använda mer el när den var billig." : "Mycket el gick åt på dyra timmar. Jämnt fördelad hade den kostat ungefär "+f0(-s)+" kr mindre."); }
+  return card(o, head+svg+tiles+(T.length ? '<div class="small" style="margin-top:12px;line-height:1.5">'+T.join(" ")+'</div>' : '')+
+    '<div class="note">'+(n ? 'Skillnaden under varje siffra gäller färdiga dagar, mot samma dagar veckan innan. ' : '')+'Kostnaden är spotpriset gånger köpt el, utan moms, elnät och skatt.</div>');
+}
 /* ---------- pop-ups for the energy tiles: solar, bought and sold today ---------- */
 /* today's hours from the 5-minute power history (flow "App: Effekthistorik"): kWh per hour for grid import, export and solar */
 function elHours(){
@@ -1407,7 +1486,7 @@ function shortcutsCard(){
 function viewHem(){
   const a = S.devices ? alerts() : [];
   const al = a.length ? card({title:"Att hålla koll på", ic:"alert", c:"var(--warn)", right:'<span class="pill warn num">'+a.length+'</span>'}, '<div class="list">'+a.map(x => '<'+(x.href?'button type="button" data-act="jump" data-to="'+x.href+'" style="width:100%;text-align:left"':'div')+' class="li"><span class="dot '+(x.cls==="info"?"":x.cls)+'" style="'+(x.cls==="info"?"background:var(--info)":"")+'"></span><span class="grow">'+esc(x.text)+'</span></'+(x.href?"button":"div")+'>').join("")+'</div>') : "";
-  return '<div class="grid"><div class="stack">'+heroCard()+busCard()+quickCard()+'</div><div class="stack">'+al+agendaCard()+alarmCard()+cameraCard()+shortcutsCard()+'</div><div class="stack">'+energyCard()+priceChartCard()+powerHistCard()+elMonthCard()+'</div></div>';
+  return '<div class="grid"><div class="stack">'+heroCard()+busCard()+quickCard()+'</div><div class="stack">'+al+agendaCard()+alarmCard()+cameraCard()+shortcutsCard()+'</div><div class="stack">'+energyCard()+priceChartCard()+washCard()+weekCard()+powerHistCard()+elMonthCard()+'</div></div>';
 }
 
 /* ---------- climate ---------- */
@@ -2856,6 +2935,7 @@ document.addEventListener("click", e => {
   else if (a === "away-cancel"){ S.confirmAway = false; render(); }
   else if (a === "away-on"){ setAway(true, b); }
   else if (a === "away-off"){ setAway(false, b); }
+  else if (a === "wk"){ S.wkOff = Math.max(0, Number(b.dataset.v)); render(); }
   else if (a === "el-month"){ S.elM = Number(b.dataset.v); render(); }
   else if (a === "el-refresh"){ if (!S.mcp){ toast("Anslut till Homey först."); } else { b.classList.add("busy"); S.mcp.callTool(HOMEY, "start_flow", {flowId:EL_FLOW, flowType:"advanced"}).then(() => { toast("Homey räknar om månaderna, det tar en halv minut"); invalidate("list_variables", 25000); invalidate("list_variables", 50000); }).catch(e => toast("Kunde inte starta: "+errText(e))).finally(() => b.classList.remove("busy")); } }
   else if (a === "filter-cancel"){ S.confirmFilter = false; render(); }
