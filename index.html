@@ -421,7 +421,7 @@ const FAV_TO = [{id:"fa3d482e-eefa-41e1-ad77-22c6dbd41941", name:"Kök", flow:"f
 const FAVS = [["21","181.FM Christmas Kids","r"],["19","Dansbandskanalen","r"],["39","Feel Good Morning Mix","l"],["16","Här är jag","l"],["17","Idioter","l"],["22","Julradio","r"],["23","JULRADIO.se","r"],["40","Lugn frukostmorgon","l"],["24","Lugna Favoriter","r"],["25","Mix Megapol","r"],["42","MORGON PEPP","l"],["38","Morgonmys","l"],["41","Morning Coffee","l"],["26","P3","r"],["27","P3 Star","r"],["18","P4 Uppland","r"],["28","Radio 107.5","r"],["29","Radio Seven","r"],["30","Radioapans knattekanal","r"],["31","RIX FM","r"],["43","SKÖN MORGON","l"],["32","The Voice","r"],["33","Vinyl 107","r"],["15","VM Fotboll Sverige","l"]];
 const GCAL = "Google Calendar";
 const LOCAL = [
-  {v:"594be1a6-18f3-4b70-8b33-2f9e138d4d90", g:"4e70c806-296e-45c9-8fac-8f81d3ebd3ce", title:"Roslagsalliansen P12", sport:"Innebandy · Pojkar röd div 3 grupp 2", me:/Roslagsalliansen/i, c:"#ff7a4d", url:"https://www.laget.se/IBFRoslagsalliansenP11Rimbo"},
+  {v:"594be1a6-18f3-4b70-8b33-2f9e138d4d90", g:"4e70c806-296e-45c9-8fac-8f81d3ebd3ce", title:"Roslagsalliansen P12", sport:"Innebandy · Pojkar röd div 4 2013", me:/Roslagsalliansen/i, c:"#ff7a4d", url:"https://www.laget.se/IBFRoslagsalliansenP11Rimbo"},
   {v:"849e7073-0b78-4c32-a5a3-611a3ff63f83", g:"26278ebf-4baf-412a-985d-afd51c016eeb", title:"Rånäs IF herr", sport:"Fotboll · Herr div 8 Östra", me:/Rånäs/i, c:"#2f7de1", url:"https://www.laget.se/ranasifherr"},
   {v:"20ddd437-25f1-488f-89d0-1768022d1de6", g:"b4a1d073-9c3a-4b9c-89ef-5b14ba4a2bbc", title:"Rånäs IF P11/12", sport:"Fotboll · P14 år Lätt 2", me:/Rånäs/i, c:"#2f7de1", url:"https://www.laget.se/RIF11-12"}
 ];
@@ -1594,7 +1594,7 @@ function viewBarn(){
     (sp ? '<div style="text-align:center;margin-top:14px"><b class="ellip" style="display:block;font-size:17px">'+(idle(sp) ? "Tyst just nu" : esc(sp.state.speaker_track))+'</b><div class="small muted ellip">'+(idle(sp) ? "Välj något här nedanför" : (pl ? "Spelar" : "Pausad")+(sp.state.speaker_artist ? " · "+esc(sp.state.speaker_artist) : ""))+'</div></div><div class="row" style="margin-top:12px;justify-content:center">'+ctrls(sp, true)+'</div>'+volRow(sp) : '')+
     '<div class="kids" style="margin-top:14px">'+FAVS.filter(f => p.fav.includes(f[0])).map(f => '<button type="button" class="kid-b m" data-act="fav" data-id="'+f[0]+'" data-label="'+esc(f[1])+'">'+ic(f[2] === "r" ? "music" : "play",28)+'<b>'+esc(f[1])+'</b></button>').join("")+'</div>');
   const lag = {}, M = famMatches().filter(x => p.teams.includes(x.k) && (lag[x.k] = (lag[x.k]||0)+1) <= 2).slice(0,6), dd = t => { const n = Math.round((Date.parse(ymd(t)) - Date.parse(ymd()))/864e5); return n === 0 ? "Idag" : n === 1 ? "Imorgon" : n > 1 ? dShort.format(t)+", om "+n+" dagar" : "Igår"; };
-  const games = card({title:"Nästa matcher", ic:"ball", c:"var(--ok)"}, M.length ? '<div class="list">'+M.map(x => '<div class="li"><span style="width:6px;align-self:stretch;border-radius:3px;background:'+x.c+'"></span><span class="grow"><b style="font-size:16px">'+esc(x.a)+' – '+esc(x.b)+'</b><div class="small muted">'+dd(x.t)+' · '+tFmt.format(x.t)+(x.p ? " · "+esc(x.p) : "")+'</div></span></div>').join("")+'</div>' : '<div class="muted">Inga matcher inlagda just nu.</div>');
+  const games = card({title:"Nästa matcher", ic:"ball", c:"var(--ok)"}, M.length ? '<div class="list">'+M.map(x => '<div class="li"><span style="width:6px;align-self:stretch;border-radius:3px;background:'+x.c+'"></span><span class="grow"><b style="font-size:16px">'+esc(x.a)+' – '+esc(x.b)+'</b><div class="small muted">'+dd(x.t)+' · '+(x.nt ? "tid ej klar" : tFmt.format(x.t))+(x.p ? " · "+esc(x.p) : "")+'</div></span></div>').join("")+'</div>' : '<div class="muted">Inga matcher inlagda just nu.</div>');
   return head+who+'<div class="grid"'+(who ? ' style="margin-top:14px"' : '')+'><div class="stack">'+roomCard(c, p)+kidBus(c.bus)+'</div><div class="stack">'+lamps+games+'</div><div class="stack">'+music+'</div></div>';
 }
 
@@ -2723,7 +2723,7 @@ function lagetGames(t){
     const doc = new DOMParser().parseFromString(raw, "text/html"), txt = el => el ? el.textContent.replace(/\s+/g," ").trim() : "";
     const games = Array.from(doc.querySelectorAll("tr.table__row")).map(tr => {
       const td = tr.querySelectorAll("td"), a = tr.querySelector("a"), names = txt(a).split(/\s+-\s+/), dt = svDate(txt(td[0])), r = txt(td[2]).replace(/\s/g,"").match(/^(\d+)-(\d+)$/), own = tr.querySelector(".own-team");
-      return {t: dt ? dt.t : null, when: txt(td[0]), home: names[0]||"", away: names.slice(1).join(" - "), res: r ? [+r[1], +r[2]] : null, href: (tr.getAttribute("href")||(a&&a.getAttribute("href"))||"").trim(), mine: !!own, ownName: own ? txt(own) : ""};
+      return {t: dt ? dt.t : null, nt: !!dt && !dt.hasTime, when: txt(td[0]), home: names[0]||"", away: names.slice(1).join(" - "), res: r ? [+r[1], +r[2]] : null, href: (tr.getAttribute("href")||(a&&a.getAttribute("href"))||"").trim(), mine: !!own, ownName: own ? txt(own) : ""};
     }).filter(g => g.t && g.home);
     gamesCache[t.g] = {raw, games, at: Date.now()};
   }
@@ -2739,9 +2739,10 @@ function formOf(games, name, before){ return games.filter(g => g.res && g.t < be
 const formHtml = f => f.length ? '<span class="form">'+f.map(x => '<i class="'+x+'">'+({W:"V",D:"O",L:"F"})[x]+'</i>').join("")+'</span>' : '<span class="xs muted">–</span>';
 const outPill = o => o === "W" ? '<span class="pill ok">Vinst</span>' : o === "L" ? '<span class="pill bad">Förlust</span>' : o === "D" ? '<span class="pill warn">Oavgjort</span>' : "";
 function whenTxt(t){ const days = Math.round((new Date(new Date(t).toLocaleDateString("en-US",{timeZone:TZ})) - new Date(new Date().toLocaleDateString("en-US",{timeZone:TZ})))/86400000); return (days===0?"Idag":days===1?"Imorgon":days===-1?"Igår":dShort.format(t))+" "+tFmt.format(t); }
+const gWhen = g => g.nt ? whenTxt(g.t).replace(/ \d\d:\d\d$/, "")+", tid ej klar" : whenTxt(g.t);
 function gRow(t, g){
   const k = g.href || (g.home+"|"+g.away+"|"+g.t), up = !g.res, o = gOut(g);
-  return '<button type="button" class="li" data-act="lmatch" data-v="'+esc(t.v)+'" data-k="'+esc(k)+'"><span class="xs muted" style="width:86px">'+whenTxt(g.t)+'</span><span class="grow ellip">'+(g.mine && g.ownName ? '<b>'+(g.ownName===g.home?"Hemma":"Borta")+'</b> mot '+esc(g.ownName===g.home?g.away:g.home) : esc(g.home)+' – '+esc(g.away))+'</span>'+(up ? '' : '<b class="num">'+g.res[0]+'–'+g.res[1]+'</b>'+(o?'<span class="form"><i class="'+o+'">'+({W:"V",D:"O",L:"F"})[o]+'</i></span>':''))+'</button>';
+  return '<button type="button" class="li" data-act="lmatch" data-v="'+esc(t.v)+'" data-k="'+esc(k)+'"><span class="xs muted" style="width:86px">'+gWhen(g)+'</span><span class="grow ellip">'+(g.mine && g.ownName ? '<b>'+(g.ownName===g.home?"Hemma":"Borta")+'</b> mot '+esc(g.ownName===g.home?g.away:g.home) : esc(g.home)+' – '+esc(g.away))+'</span>'+(up ? '' : '<b class="num">'+g.res[0]+'–'+g.res[1]+'</b>'+(o?'<span class="form"><i class="'+o+'">'+({W:"V",D:"O",L:"F"})[o]+'</i></span>':''))+'</button>';
 }
 /* Svensk Innebandys app (Innebandy Play) has free live scores down to youth series */
 function ibAppUrl(){ const ua = navigator.userAgent||""; return /iPhone|iPad|iPod|Macintosh.*Mobile/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "https://apps.apple.com/se/app/svensk-innebandy-officiell/id705888962" : /Android/i.test(ua) ? "https://play.google.com/store/apps/details?id=se.innebandy.mobilapp" : "https://play.innebandy.se/"; }
@@ -2757,7 +2758,7 @@ function localCard(t){
   if (nx || (d && d.next)){
     const place = d && d.next && d.next.place && (!nx || sameTeam(d.next.opp, nx.ownName === nx.home ? nx.away : nx.home)) ? d.next.place : "";
     const opp = nx ? (nx.ownName === nx.home ? nx.away : nx.home) : d.next.opp, home = nx ? nx.ownName === nx.home : null;
-    b += '<button type="button" class="rowbtn tile" style="width:100%;margin-bottom:8px" data-act="lmatch" data-v="'+esc(t.v)+'" data-k="'+esc(nx ? (nx.href||"") : "next")+'"><div class="row"><div class="k grow">Nästa match</div><span class="xs muted">›</span></div><div style="font-weight:700">'+(home==null?"":home?"Hemma mot ":"Borta mot ")+esc(opp)+'</div><div class="s">'+esc(nx ? whenTxt(nx.t) : d.next.when)+(place?" · "+esc(place):"")+'</div></button>';
+    b += '<button type="button" class="rowbtn tile" style="width:100%;margin-bottom:8px" data-act="lmatch" data-v="'+esc(t.v)+'" data-k="'+esc(nx ? (nx.href||"") : "next")+'"><div class="row"><div class="k grow">Nästa match</div><span class="xs muted">›</span></div><div style="font-weight:700">'+(home==null?"":home?"Hemma mot ":"Borta mot ")+esc(opp)+'</div><div class="s">'+esc(nx ? gWhen(nx) : d.next.when)+(place?" · "+esc(place):"")+'</div></button>';
     if (ibLive(t, nx || (d.next && {t:(svDate(d.next.when, Date.now())||{}).t}))) b += ibBtn();
   } else b += '<div class="small muted" style="margin-bottom:8px">Ingen kommande seriematch är inlagd. Säsongen kan vara slut.</div>';
   const last = ls ? {home:ls.home, away:ls.away, res:ls.res[0]+" - "+ls.res[1], info:dShort.format(ls.t), k:ls.href||""} : d && d.last && d.last.res ? Object.assign({k:"last"}, d.last) : null;
@@ -2779,7 +2780,7 @@ function localCard(t){
     const pI = cols[cols.length-1];
     b += '<div class="tw"><table><thead><tr><th>#</th><th>Lag</th>'+cols.map(i => '<th>'+esc(hd[i]||"")+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r => '<tr'+(t.me.test(r[1]||"")?' class="me" style="--hl:'+t.c+'"':'')+'><td>'+esc(r[0])+'</td><td>'+esc(r[1])+'</td>'+cols.map(i => '<td>'+(i===pI?'<b>'+esc(r[i])+'</b>':esc(r[i]))+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>';
   }
-  return card({title:t.title, ic:"ball", c:t.c, right: meRow ? '<span class="pill" style="color:'+t.c+'">'+esc(meRow[0])+':a plats</span>' : ''}, b+link);
+  return card({title:t.title, ic:"ball", c:t.c, right: meRow && Number(meRow[2]) > 0 ? '<span class="pill" style="color:'+t.c+'">'+esc(meRow[0])+':a plats</span>' : ''}, b+link);
 }
 /* pop-up for a laget.se match */
 function lmatchSheet(){
@@ -2791,11 +2792,11 @@ function lmatchSheet(){
   if (!g) return sheetFrame(t.title, t.sport, "", '<div class="muted" style="padding:16px 0">Matchen finns inte i listan längre. Hämtar seriens matcher från laget.se …</div>'+skel(2));
   const home = g.home || (g.opp ? "?" : ""), away = g.away || g.opp || "", meH = g.ownName ? g.ownName === g.home : t.me.test(home), o = g.res ? gOut(g, meH ? "h" : "a") : null;
   const crest = (n, me) => '<div><span class="crest'+(me?" me":"")+'" style="'+(me?"background:"+t.c+";border-color:"+t.c:"")+'">'+esc(nrm(n).split(" ").filter(w => !/^(if|ik|ibk|ibf|fc|sk|bk|fk|ff|gif|goif)$/.test(w)).slice(0,1).join("").slice(0,3).toUpperCase()||"?")+'</span><b style="display:block;font-size:14px">'+esc(n)+'</b></div>';
-  const mid = g.res ? '<div><div class="score num">'+g.res[0]+'–'+g.res[1]+'</div><div class="small muted">Slut</div></div>' : '<div><div class="score num" style="font-size:30px">'+(g.t?tFmt.format(g.t):"–")+'</div><div class="small muted">'+(g.t?whenTxt(g.t).replace(/ \d\d:\d\d$/,""):esc(g.when||""))+'</div></div>';
+  const mid = g.res ? '<div><div class="score num">'+g.res[0]+'–'+g.res[1]+'</div><div class="small muted">Slut</div></div>' : '<div><div class="score num" style="font-size:30px">'+(g.t && !g.nt ? tFmt.format(g.t) : "–")+'</div><div class="small muted">'+(g.t?whenTxt(g.t).replace(/ \d\d:\d\d$/,""):esc(g.when||""))+'</div></div>';
   let b = g.fromPage && g.opp ? '<div class="match" style="margin:14px 0">'+crest(t.title, true)+mid+crest(g.opp, false)+'</div>' : '<div class="match" style="margin:14px 0">'+crest(home, meH)+mid+crest(away, !meH)+'</div>';
   if (o) b += '<div style="text-align:center;margin-bottom:10px">'+outPill(o)+'</div>';
   const place = d.next && !g.res && (g.fromPage || sameTeam(d.next.opp, meH ? away : home)) ? d.next.place : "";
-  b += '<div class="tiles" style="grid-template-columns:repeat(2,1fr);gap:10px;margin:6px 0 4px">'+kv("Datum", g.t ? esc(dShort.format(g.t)) : esc(g.when||"–"))+kv("Avspark", g.t ? tFmt.format(g.t) : "–")+(place?kv("Plats", esc(place)):"")+kv("Serie", esc(t.sport.replace(/^[^·]+·\s*/,"")))+'</div>';
+  b += '<div class="tiles" style="grid-template-columns:repeat(2,1fr);gap:10px;margin:6px 0 4px">'+kv("Datum", g.t ? esc(dShort.format(g.t)) : esc(g.when||"–"))+kv("Avspark", g.nt ? "Ej klar" : g.t ? tFmt.format(g.t) : "–")+(place?kv("Plats", esc(place)):"")+kv("Serie", esc(t.sport.replace(/^[^·]+·\s*/,"")))+'</div>';
   const rowOf = n => d.rows.find(r => sameTeam(r[1], n)), pts = r => r ? r[r.length-1] : "–";
   const names = g.fromPage && g.opp ? [t.title, g.opp] : [home, away], rs = names.map((n, i) => (i === (g.fromPage&&g.opp?0:meH?0:1)) ? d.rows.find(r => t.me.test(r[1]||"")) : rowOf(n));
   if (d.rows.length && (rs[0] || rs[1])) b += '<div class="lbl">Tabelläge</div><div class="list">'+names.map((n,i) => '<div class="li"><b class="num" style="width:34px">'+(rs[i]?esc(rs[i][0])+'.':'–')+'</b><span class="grow ellip">'+esc(n)+'</span><span class="xs muted num">'+(rs[i]?esc(pts(rs[i]))+' p':'')+'</span></div>').join("")+'</div>';
@@ -2925,7 +2926,7 @@ function elkollCard(){
 function famMatches(){  /* alla kommande matcher, också de längre fram */
   const now = Date.now(), old = now - 3*36e5, out = [], opp = (ev, me) => ((compOf(ev)||{}).competitors||[]).find(x => !me(x)), atHome = (ev, me) => (((compOf(ev)||{}).competitors||[]).find(me)||{}).homeAway === "home";
   LOCAL.forEach(t => { const d = parseLaget((S.vars[t.v]||{}).value), G = (myGames(t)||[]).filter(g => !g.res && g.t > old), x = d && d.next && svDate(d.next.when, now), ute = /^fotboll/i.test(t.sport);
-    G.forEach(g => { const home = g.ownName === g.home, b = home ? g.away : g.home; out.push({k:t.v, t:g.t, a:t.title, b, home, ute, c:t.c, p:d && d.next && sameTeam(d.next.opp, b) && x && dayKey(x.t) === dayKey(g.t) ? d.next.place||"" : ""}); });
+    G.forEach(g => { const home = g.ownName === g.home, b = home ? g.away : g.home; out.push({k:t.v, t:g.t, nt:g.nt, a:t.title, b, home, ute, c:t.c, p:d && d.next && sameTeam(d.next.opp, b) && x && dayKey(x.t) === dayKey(g.t) ? d.next.place||"" : ""}); });
     if (x && x.t > old && !G.some(g => dayKey(g.t) === dayKey(x.t))) out.push({k:t.v, t:x.t, a:t.title, b:d.next.opp, home:null, ute, c:t.c, p:d.next.place||""}); });
   const h = hamEvents(); [h.live].concat(h.upcoming||[]).filter(Boolean).forEach(e => { const o = opp(e, isHam); if (o) out.push({k:"ham", t:Date.parse(e.date), a:"Hammarby", b:o.team.shortDisplayName||o.team.displayName, home:atHome(e, isHam), c:"#14a35b", p:""}); });
   sweData().evs.filter(e => stOf(e) !== "post").forEach(e => { const o = opp(e, isSwe); if (o) out.push({k:"swe", t:Date.parse(e.date), a:"Sverige", b:land(o.team.shortDisplayName||o.team.displayName), home:atHome(e, isSwe), c:"#fecc02", p:""}); });
@@ -2944,12 +2945,12 @@ function agendaCard(){
     if (s.date && !s.dateTime){ const end = n.date && n.date > s.date ? n.date : dPlus(s.date, 1); K.forEach(k => { if (k >= s.date && k < end) by[k].push({t:0, when:"Heldag", title, sub, c:"var(--info)"}); }); return; }
     const t = Date.parse(s.dateTime||""), t2 = Date.parse(n.dateTime||""); if (isNaN(t)) return; const a = dayKey(t), b = isNaN(t2) || t2 <= t ? a : dayKey(t2-1);
     K.forEach(k => { if (k < a || k > b || (k === today && (isNaN(t2) ? t + 36e5 : t2) < now)) return; by[k].push({t:k === a ? t : 0, when:k === a ? tFmt.format(t) : "Pågår", title, sub, c:"var(--info)"}); }); });
-  const M = famMatches(); M.forEach(x => { const k = dayKey(x.t); if (!by[k]) return; const h = hourOf(x.t), w = x.ute ? dayWx(k, h, h+1) : null; by[k].push({t:x.t, when:tFmt.format(x.t), title:esc(x.a)+" – "+esc(x.b), sub:[x.home === true ? "Hemma" : x.home === false ? "Borta" : "", esc(x.p||""), w ? w.t+(w.wet ? " och "+w.wet : "")+" vid match" : ""].filter(Boolean).join(" · "), c:x.c}); });
+  const M = famMatches(); M.forEach(x => { const k = dayKey(x.t); if (!by[k]) return; const h = hourOf(x.t), w = x.ute && !x.nt ? dayWx(k, h, h+1) : null; by[k].push({t:x.t, when:x.nt ? "Tid ?" : tFmt.format(x.t), title:esc(x.a)+" – "+esc(x.b), sub:[x.home === true ? "Hemma" : x.home === false ? "Borta" : "", esc(x.p||""), w ? w.t+(w.wet ? " och "+w.wet : "")+" vid match" : ""].filter(Boolean).join(" · "), c:x.c}); });
   const li = x => '<div class="li"><span style="width:4px;align-self:stretch;border-radius:2px;background:'+x.c+'"></span><span class="small num" style="width:52px">'+x.when+'</span><span class="grow" style="min-width:0"><div style="font-weight:600;overflow-wrap:anywhere">'+x.title+'</div>'+(x.sub ? '<div class="xs muted">'+x.sub+'</div>' : '')+'</span></div>';
   let b = K.map((k, i) => { const w = dayWx(k, i ? 7 : Math.min(21, Math.max(7, hourOf(now))), 21), a = by[k].sort((x,y) => x.t-y.t);
     return '<div class="row" style="'+(i ? "border-top:1px solid var(--line);margin-top:8px;padding-top:10px" : "")+'"><b class="grow'+(a.length ? "" : " muted")+'">'+(i === 0 ? "Idag" : i === 1 ? "Imorgon" : dShort.format(noon(k)).replace(/^./, c => c.toUpperCase()))+'</b>'+(w ? '<span class="xs muted num">'+w.t+(w.wet ? ", "+w.wet : "")+'</span><span class="muted">'+ic(w.ic,18)+'</span>' : '')+'</div>'+(a.length ? '<div class="list">'+a.map(li).join("")+'</div>' : ''); }).join("");
   const sen = M.filter(x => dayKey(x.t) > K[6]), lag = {}, nx = sen.filter(x => lag[x.k] ? false : (lag[x.k] = 1)).slice(0,5);
-  if (nx.length) b += '<div class="lbl">Längre fram</div><div class="list">'+nx.map(x => '<div class="li"><span style="width:4px;align-self:stretch;border-radius:2px;background:'+x.c+'"></span><span class="grow" style="min-width:0"><div style="font-weight:600">'+esc(x.a)+' – '+esc(x.b)+'</div><div class="xs muted">'+dShort.format(x.t)+" "+tFmt.format(x.t)+(x.p ? " · "+esc(x.p) : "")+'</div></span></div>').join("")+'</div>';
+  if (nx.length) b += '<div class="lbl">Längre fram</div><div class="list">'+nx.map(x => '<div class="li"><span style="width:4px;align-self:stretch;border-radius:2px;background:'+x.c+'"></span><span class="grow" style="min-width:0"><div style="font-weight:600">'+esc(x.a)+' – '+esc(x.b)+'</div><div class="xs muted">'+dShort.format(x.t)+(x.nt ? ", tid ej klar" : " "+tFmt.format(x.t))+(x.p ? " · "+esc(x.p) : "")+'</div></span></div>').join("")+'</div>';
   if (S.local) b += '<div class="note">Kalendern visas bara när appen öppnas i Claude. Här visas matcherna.</div>';
   else if (S.err.cal) b += '<div class="note">Google Kalender är inte ansluten här ännu, så bara matcherna visas. Godkänn kalendern när Claude frågar.</div>';
   else if (!S.cal && !S.noMcp) b += '<div class="note">Hämtar kalendern…</div>';
