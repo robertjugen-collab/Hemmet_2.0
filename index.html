@@ -501,9 +501,9 @@ const zoneOf = d => { const z=(d.zone||"").split(">").pop().trim(); return z==="
 const jcache = {};
 function getVarJSON(id){
   const raw = (S.vars[id]||{}).value; if (typeof raw !== "string" || raw.length < 2) return null;
-  const c = jcache[id]; if (c && c.len === raw.length && c.head === raw.slice(0,80)) return c.data;
+  const c = jcache[id]; if (c && c.raw === raw) return c.data;
   let data = null; try { data = JSON.parse(raw); } catch(e){}
-  jcache[id] = {len:raw.length, head:raw.slice(0,80), data}; return data;
+  jcache[id] = {raw, data}; return data;
 }
 function ago(t){ if (!t) return ""; const m=Math.round((Date.now()-t)/60000); return m<1?"nyss":m<60?m+" min sedan":tFmt.format(t); }
 
@@ -779,7 +779,7 @@ function agendaCard(){
 /* ---------- spot price + smart charging ---------- */
 let spotMemo = {k:null, d:null};
 function spot(){
-  const raw = (S.vars[VAR.spot]||{}).value, xr = (S.vars[VAR.exr]||{}).value, k = (raw||"").length+"|"+xr; if (spotMemo.k === k) return spotMemo.d;
+  const raw = (S.vars[VAR.spot]||{}).value, xr = (S.vars[VAR.exr]||{}).value, k = xr+"|"+raw; if (spotMemo.k === k) return spotMemo.d;
   let rate = 11, hrs = null;
   try { const x = JSON.parse(xr); if (x && x.rates && x.rates.SEK) rate = x.rates.SEK; } catch(e){}
   try { const j = JSON.parse(raw); if (Array.isArray(j) && j.length){ const m = {}; j.forEach(e => { const t = Date.parse(e.DateTime); if (isNaN(t)) return; const h = Math.floor(t/3600000)*3600000; (m[h] = m[h] || []).push(e.PriceNoTax*rate); }); hrs = Object.keys(m).map(Number).sort((a,b)=>a-b).map(h => ({t:h, v:m[h].reduce((s,x)=>s+x,0)/m[h].length})); } } catch(e){}
@@ -820,7 +820,7 @@ function priceCard(){
     '<div class="xs muted" style="margin-bottom:6px">Hur länge behöver bilen ladda?</div><div class="seg">'+[2,3,4,6].map(n => '<button type="button" data-act="chargeh" data-v="'+n+'" aria-pressed="'+(S.chargeH===n)+'">'+n+' h</button>').join("")+'</div>'+
     '<div class="tile" style="margin-top:12px;box-shadow:inset 0 0 0 1.5px var(--ok),0 0 20px -10px var(--ok)"><div class="k">Billigaste '+N+' timmarna</div><div class="v num">'+(startNow?"Nu":day(h[best].t)+" "+hf(h[best].t)+":00")+' – '+hf(h[best].t+N*3600000)+':00</div><div class="s">snitt '+f2(avg)+' kr/kWh · cirka '+f0(kwh)+' kWh för '+f0(avg*kwh)+' kr'+(save>1&&!startNow?' · '+f0(save)+' kr billigare än att börja nu':'')+'</div></div>'+
     '<div class="pbars" data-keep="pbars">'+h.map((x,i) => '<div class="pb'+(i>=best&&i<best+N?" best":"")+(i&&new Date(x.t).getHours()===0?" mid":"")+'" title="'+hf(x.t)+':00 '+f2(x.v)+' kr"><span class="num">'+(i>=best&&i<best+N||i===0?f2(x.v):"")+'</span><i style="height:'+Math.max(4,x.v/max*100)+'%;background:var(--'+(x.v<=lo3?"ok":x.v>=hi3?"bad":"warn")+')"></i><b class="num">'+hf(x.t)+'</b></div>').join("")+'</div>'+
-    '<div class="btnrow" style="margin-top:12px">'+(z["alarm_generic.car_connected"] ? '<button type="button" class="btn'+(startNow?" pri":"")+'" data-act="toggle" data-id="'+DEV.zaptec+'" data-cap="charging_button">'+ic((z.measure_power||0)>100?"pause":"bolt",16)+((z.measure_power||0)>100?"Pausa laddningen":startNow?"Ladda nu, det är billigast":"Ladda nu ändå")+'</button>' : '<span class="small muted">Koppla in Cupran så kan du starta laddningen härifrån.</span>')+'</div>'+
+    '<div class="btnrow" style="margin-top:12px">'+(z["alarm_generic.car_connected"] ? '<button type="button" class="btn'+(startNow?" pri":"")+'" data-act="charge" data-id="'+DEV.zaptec+'" data-v="'+((z.measure_power||0)>100?"stop":"start")+'">'+ic((z.measure_power||0)>100?"pause":"bolt",16)+((z.measure_power||0)>100?"Pausa laddningen":startNow?"Ladda nu, det är billigast":"Ladda nu ändå")+'</button>' : '<span class="small muted">Koppla in Cupran så kan du starta laddningen härifrån.</span>')+'</div>'+
     '<div class="note">Spotpris för elområde SE3 utan moms, elnät och påslag. Räknat på '+f0(kw)+' kW från laddboxen. Det rosa strecket är midnatt.'+(so.measure_power>200?" Solcellerna ger "+f1(so.measure_power/1000)+" kW just nu.":"")+'</div>');
 }
 S.holdUntil = 0;
@@ -1129,26 +1129,58 @@ function netPower(){ const a = st(DEV.pulse,"measure_power"); return a != null ?
 /* Solceller: Modbus-enheten (lokalt, direkt från växelriktaren) i första hand, molnenheten som reserv */
 function solState(){ const mb = (dev(DEV.solarMb)||{}).state, cl = (dev(DEV.solar)||{}).state; if (!mb) return cl || null; return Object.assign({}, cl||{}, mb, {"meter_power.day": cl && cl["meter_power.day"], alarm_connectivity:false, via:"Modbus"}); }
 function playing(){ return (S.devices||[]).filter(d => d.type==="speaker" && d.state.speaker_playing === true && !/^Alla |^Inne$/.test(d.name)); }
+/* Givare som slutat skicka. Homeys flöden "Givarvakt" räknar minuter sedan senaste värdet; givare utan räknare
+   bedöms på temperaturhistoriken: exakt samma värde i minst tre dygn. Ger antal minuter, eller 0 om givaren lever. */
+const QUIET = {"Kök":"10f71e10-d905-4282-81f8-7270715a0c8a","Vardagsrum":"260ee177-939c-4411-b6cf-d8231eaa0d5e","Höger Kyl":"39ffd8c2-5dd4-45cb-9bc6-504998027994","Badrum":"3d07b9f4-4f74-474f-94cd-5ec98244f1d9","Poolen":"4d5fc3c7-af90-42f5-8ba5-c5e6fe0c066d","WS-1100":"4e9ea8cc-4b6b-4bbe-981d-788776618e23","Vänster Frys":"4ed92336-eee7-4217-b28a-727a0b40c18c","Neos Rum":"60e06c04-a245-43a1-9b56-2c4d071cc66e","Vänster Kyl":"6c74017e-cbf1-4ccc-860f-c8daba27d33b","Ute":"7bb278d2-5cb0-446e-bef0-d3e4685a782d","Tvättrummet":"a95066ff-7443-4d87-8397-b5b70ce9bcee","Akvarium":"abb758f5-3857-4b53-9dfc-23920f68c053","Toaletten":"ae9c3faa-f77d-4a40-bf82-0c61c285ec6b","Ölkyl":"aec702ba-4d13-44de-a8a2-8917e0f42051","Enzos Rum":"b4ddc635-e712-4e90-8021-08f1bae2ea80","Master Bedroom":"bd705192-1a41-4838-8670-58a482e4feb9","Höger Frys":"ce15a64d-c579-462a-9f6c-4c79a97db561","Förrådet":"d8c9dc62-5350-4fb8-9742-f312af069c3a"};
+const QUIET_MIN = 720;  /* samma gräns som notiserna i Homey: 12 timmar */
+const sensName = d => d.name.replace(/^Temperatur(\/Fukt)?\s*/,"").trim();
+function quietMin(d){
+  if (!d || d.type !== "sensor" || d.id === DEV.smhi || !d.state || d.state.measure_temperature == null) return 0;
+  const c = QUIET[sensName(d)], n = c && S.vars[c] ? Number(S.vars[c].value) : NaN; if (isFinite(n)) return n > QUIET_MIN ? n : 0;
+  const j = getVarJSON(VAR_TEMPH), p = j && j.d31, a = ((p && p.s && p.s[d.id]) || []).filter(v => v != null); if (!p || !(p.step > 0) || a.length < 2) return 0;
+  let k = a.length-1; while (k > 0 && a[k-1] === a[a.length-1]) k--;
+  const m = (a.length-1-k)*p.step/60000; return m >= 3*1440 ? m : 0;
+}
+const quietTxt = m => m >= 2880 ? Math.floor(m/1440)+" dygn" : Math.floor(m/60)+" timmar";
+/* utetemperaturen: egna givaren så länge den skickar, annars SMHI och sist Open-Meteo */
+function outTemp(){
+  const u = st(DEV.ute,"measure_temperature"), sm = st(DEV.smhi,"measure_air_temperature_cp"), cu = (wxData()||{}).current || {};
+  return u != null && !quietMin(dev(DEV.ute)) ? u : sm != null ? sm : cu.temperature_2m;
+}
+const MAIN_FUSE = 20;  /* huvudsäkring i ampere */
 function alerts(){
   const out = [], add = (cls, text, href) => out.push({cls, text, href});
   const al = alarmInfo(); if (al && al.trouble.length) add("bad", "Larmet rapporterar: "+al.trouble.map(k => ({alarm_fire:"brand", alarm_water:"vatten", alarm_co:"kolmonoxid", alarm_tamper:"sabotage", alarm_generic:"larm"}[k])).join(", "), "#hem");
+  if (al){
+    if (al.s.ajax_device_lost === true) add("bad", "Larmet har tappat kontakten med en enhet, se Ajax-appen", "#hem");
+    if (al.s.ajax_connection_state === false) add("bad", "Ingen kontakt med larmets hubb", "#hem");
+    if (al.s.ajax_ac_power === false) add("bad", "Larmet saknar nätström och går på batteri", "#hem");
+    if (al.s.alarm_battery === true) add("warn", "Larmet rapporterar lågt batteri, se Ajax-appen", "#hem");
+  }
+  const pu = (dev(DEV.pulse)||{}).state || {}, hi = [1,2,3].map(i => ({i, a:pu["measure_current.L"+i]||0})).filter(x => x.a >= MAIN_FUSE);
+  if (hi.length) add("warn", "Hög belastning: "+hi.map(x => "L"+x.i+" "+f1(x.a)+" A").join(", ")+" (huvudsäkring "+MAIN_FUSE+" A)", "#hem");
+  const quiet = (S.devices||[]).map(d => ({d, m:quietMin(d)})).filter(x => x.m), qTxt = a => a.map(x => sensName(x.d)+" ("+quietTxt(x.m)+")").join(", "), isCold = x => /frys|kyl/i.test(x.d.name);
+  if (quiet.some(isCold)) add("bad", "Inga nya värden från kyl och frys: "+qTxt(quiet.filter(isCold)), "#klimat");
+  if (quiet.some(x => !isCold(x))) add("warn", "Givare som slutat skicka värden: "+qTxt(quiet.filter(x => !isCold(x))), "#klimat");
   (S.devices||[]).forEach(d => {
     const s = d.state, n = d.name;
     if (/frys/i.test(n) && s.measure_temperature > -15) add("bad", n.replace("Temperatur ","")+" är "+f1(s.measure_temperature)+"°, för varmt för en frys", "#klimat");
     else if (/kyl/i.test(n) && !/ölkyl/i.test(n) && s.measure_temperature > 8) add("warn", n.replace("Temperatur ","")+" är "+f1(s.measure_temperature)+"°", "#klimat");
     if (d.type === "sensor" && s.measure_battery != null && s.measure_battery < 20) add("warn", n+": batteri "+f0(s.measure_battery)+" %");
+    if (d.type === "sensor" && s.measure_battery == null && s.alarm_battery === true) add("warn", n+": lågt batteri");
+    if (/akvarium/i.test(n) && s.measure_temperature != null && !quietMin(d) && (s.measure_temperature < 14 || s.measure_temperature > 28)) add("warn", "Akvariet är "+f1(s.measure_temperature)+"°", "#klimat");
     if (s.alarm_motion === true) add("info", "Rörelse vid "+n.trim());
   });
   const so = solState(); if (so && (so.alarm_problem || so.alarm_connectivity)) add("warn", "Växelriktaren för solcellerna rapporterar problem", "#hem");
   const se = (dev(DEV.sensibo)||{}).state; if (se && se.alarm_filter && !(Date.now() - Math.max(S.filterDone||0, Date.parse((S.vars[FILTER_LOG]||{}).value||"")||0) < 3*3600000)) add("warn", "Luftvärmepumpens filter behöver rengöras", "#klimat");
   const v = (dev(DEV.vac)||{}).state; if (v){ if (v.alarm_stuck) add("bad","Dammsugaren har fastnat","#maskiner"); if (v.alarm_bin_full) add("warn","Dammsugarens behållare är full","#maskiner"); if (v.alarm_tank_empty||v.alarm_water_box_empty) add("warn","Dammsugarens vattentank är tom","#maskiner"); }
   const mw = (dev(DEV.mower)||{}).state; if (mw && (mw.alarm_generic || /error|stuck/i.test(mw.mower_status||""))) add("bad","Gräsklipparen behöver hjälp","#maskiner");
-  const z = (dev(DEV.zaptec)||{}).state; if (z && z["alarm_generic.car_connected"] && (z.measure_power||0) < 100 && !/finished/i.test(z.charge_mode||"")) add("info","Cupran är inkopplad men laddar inte","#maskiner");
+  const z = (dev(DEV.zaptec)||{}).state; if (z && z["alarm_generic.car_connected"] && (z.measure_power||0) < 100 && z.evcharger_charging_state !== "plugged_in_paused") add("info","Cupran är inkopplad men laddar inte","#maskiner");
   return out;
 }
 function greeting(){ const h = Number(new Intl.DateTimeFormat("sv-SE",{hour:"numeric",hour12:false,timeZone:TZ}).format(new Date())); return h<5?"God natt":h<10?"God morgon":h<18?"Hej":"God kväll"; }
 function heroCard(){
-  const now = new Date(), sm = (dev(DEV.smhi)||{}).state || {}, ute = st(DEV.ute,"measure_temperature"), temp = ute != null ? ute : sm.measure_air_temperature_cp;
+  const now = new Date(), sm = (dev(DEV.smhi)||{}).state || {}, temp = outTemp();
   const al = alarmInfo(), L = lights(), onN = L.filter(d=>d.state.onoff).length, p = netPower(), pl = playing();
   let chips = "";
   if (S.devices){
@@ -1319,7 +1351,7 @@ function elSheet(k){
       '<div class="row" style="align-items:flex-end;margin-top:14px"><div class="grow"><span class="big num">'+f1(imp)+'</span><span class="unit">kWh idag</span></div><div style="text-align:right"><b class="num">'+(n(cost)?f0(cost)+" kr":"–")+'</b><div class="xs muted">enligt Tibber</div></div></div>'+
       '<div class="lbl">Per timme idag</div>'+hourBars(H, "imp", "#ff8a3d", hourPrice)+
       '<div class="cons" style="margin-top:12px">'+kv("Snittpris idag", n(avg)?f2(avg)+" kr/kWh":"–")+kv("Pris just nu", n(price)?f2(price)+" kr/kWh":"–")+kv("Mest köpt", peakH && peakH.imp>0?String(peakH.h).padStart(2,"0")+"–"+String(peakH.h+1).padStart(2,"0")+" · "+f1(peakH.imp)+" kWh":"–")+kv("Hittills i månaden", n(mon.imp)?f0(mon.imp)+" kWh"+(n(mon.cost)?" · "+f0(mon.cost)+" kr":""):"–")+'</div>'+
-      (pu["measure_current.L1"]!=null?'<div class="lbl">Ström per fas just nu</div><div class="cons">'+[1,2,3].map(i => kv("L"+i, f1(pu["measure_current.L"+i])+" A", (pu["measure_current.L"+i]||0) > 16)).join("")+kv("Totalt köpt", n(pu["meter_power.imported"])?f0(pu["meter_power.imported"])+" kWh":"–")+'</div>':'')+
+      (pu["measure_current.L1"]!=null?'<div class="lbl">Ström per fas just nu</div><div class="cons">'+[1,2,3].map(i => kv("L"+i, f1(pu["measure_current.L"+i])+" A", (pu["measure_current.L"+i]||0) > MAIN_FUSE*.8)).join("")+kv("Totalt köpt", n(pu["meter_power.imported"])?f0(pu["meter_power.imported"])+" kWh":"–")+'</div>':'')+
       '<div class="note">Kronorna är Tibbers egen summering för dagen och följer ditt avtal. Månaden räknas med spotpriset och kan därför skilja lite.</div>');
   }
   /* sold */
@@ -1334,7 +1366,6 @@ function elSheet(k){
 function energyCard(){
   /* Energidongeln har stått still sedan i mars: allt räknas från Tibber Pulse och flödet "App: Effekthistorik" */
   const pu = (dev(DEV.pulse)||{}).state || {}, so = solState() || {}, z = (dev(DEV.zaptec)||{}).state || {}, td = (getVarJSON(VAR_EFF)||{}).today || {};
-  const FUSE = 20;  /* huvudsäkring i ampere */
   if (pu.measure_power == null) return card({title:"El just nu", ic:"bolt", c:"var(--warn)"}, skel(2));
   const p = netPower(), exporting = p < 0, price = Number((S.vars[VAR.price]||{}).value), hasPrice = isFinite(price) && price > 0;
   const sol = so.measure_power, car = z.measure_power || 0;
@@ -1344,7 +1375,7 @@ function energyCard(){
     '<button type="button" class="tile tbtn" data-act="msheet" data-k="car"><div class="k">Laddbox ›</div><div class="v num">'+f1(car/1000)+'<span class="unit">kW</span></div><div class="s">'+(z["alarm_generic.car_connected"]?"Bil inkopplad":"Ingen bil")+'</div></button>'+
     '<button type="button" class="tile tbtn" data-act="elsheet" data-k="imp"><div class="k">Köpt idag ›</div><div class="v num">'+f1(pu.meter_power != null ? pu.meter_power : td.imp)+'<span class="unit">kWh</span></div>'+(pu.accumulatedCost!=null?'<div class="s">'+f0(pu.accumulatedCost)+' kr hittills</div>':'')+'</button>'+
     '<button type="button" class="tile tbtn" data-act="elsheet" data-k="exp"><div class="k">Sålt idag ›</div><div class="v num">'+f1(td.exp)+'<span class="unit">kWh</span></div>'+(exporting?'<div class="s">Säljer just nu</div>':'')+'</button></div>';
-  if (pu["measure_current.L1"] != null) body += '<div class="lbl">Belastning per fas</div>'+[1,2,3].map(i => { const a = pu["measure_current.L"+i]||0, l = a/FUSE*100; return '<div class="row xs" style="margin-top:5px"><span class="muted" style="width:20px">L'+i+'</span><div class="bar grow" style="--bc:'+(l>80?"var(--bad)":l>60?"var(--warn)":"var(--ok)")+'"><i style="width:'+clamp(l,0,100)+'%"></i></div><span class="num" style="width:54px;text-align:right">'+f1(a)+' A</span></div>'; }).join("");
+  if (pu["measure_current.L1"] != null) body += '<div class="lbl">Belastning per fas</div>'+[1,2,3].map(i => { const a = pu["measure_current.L"+i]||0, l = a/MAIN_FUSE*100; return '<div class="row xs" style="margin-top:5px"><span class="muted" style="width:20px">L'+i+'</span><div class="bar grow" style="--bc:'+(l>80?"var(--bad)":l>60?"var(--warn)":"var(--ok)")+'"><i style="width:'+clamp(l,0,100)+'%"></i></div><span class="num" style="width:54px;text-align:right">'+f1(a)+' A</span></div>'; }).join("");
   return card({title:"El just nu", ic:"bolt", c:"var(--warn)", right:(so.alarm_problem||so.alarm_connectivity)?'<span class="pill warn">Kolla växelriktaren</span>':''}, body);
 }
 function shortcutsCard(){
@@ -1452,10 +1483,10 @@ function viewKlimat(){
   if (!S.devices) return '<h1 class="vt">Klimat</h1>'+card({}, skel(4));
   const T = S.devices.filter(d => d.type === "sensor" && d.state.measure_temperature != null && d.id !== DEV.smhi);
   const short = n => n.replace(/^Temperatur(\/Fukt)?\s*/,"");
-  const cold = T.filter(d => /frys|kyl/i.test(d.name)), out = T.filter(d => /^Temperatur Ute|Rimbo|Poolen/.test(d.name)), misc = T.filter(d => /WH2|WS-1100|Förrådet|Akvarium/.test(d.name));
+  const cold = T.filter(d => /frys|kyl/i.test(d.name)), out = T.filter(d => /^Temperatur Ute|Rimbo|Poolen/.test(d.name)), misc = T.filter(d => /WH2|WS-1100|Förrådet|Akvarium|Lägenheten/.test(d.name));
   const inne = T.filter(d => !cold.includes(d) && !out.includes(d) && !misc.includes(d));
-  const tile = (d, extra) => '<div class="tt" style="--tc:'+tCol(d.state.measure_temperature)+'"><div class="xs muted ellip">'+esc(short(d.name))+'</div><div class="mid num" style="font-size:22px">'+f1(d.state.measure_temperature)+'°</div>'+(d.state.measure_humidity!=null?'<div class="xs muted num">'+f0(d.state.measure_humidity)+' % fukt</div>':'')+(extra||"")+'</div>';
-  const avg = inne.length ? inne.reduce((s,d)=>s+d.state.measure_temperature,0)/inne.length : null;
+  const tile = (d, extra) => '<div class="tt" style="--tc:'+tCol(d.state.measure_temperature)+'"><div class="xs muted ellip">'+esc(short(d.name))+'</div><div class="mid num" style="font-size:22px">'+f1(d.state.measure_temperature)+'°</div>'+(d.state.measure_humidity!=null?'<div class="xs muted num">'+f0(d.state.measure_humidity)+' % fukt</div>':'')+(quietMin(d)?'<div class="xs" style="color:var(--warn)">tyst i '+quietTxt(quietMin(d))+'</div>':'')+(extra||"")+'</div>';
+  const live = inne.filter(d => !quietMin(d)), avg = live.length ? live.reduce((s,d)=>s+d.state.measure_temperature,0)/live.length : null;
   const se = (dev(DEV.sensibo)||{}).state, fl = (dev(DEV.floor)||{}).state;
   let ctl = "";
   if (se){
@@ -1806,7 +1837,7 @@ async function playFav(id, label, btn){
 }
 
 /* ---------- machines ---------- */
-function chargeText(z){ const kw = (z.measure_power||0)/1000; if (kw > .1) return "Laddar "+f1(kw)+" kW"; if (!z["alarm_generic.car_connected"]) return "Inte inkopplad"; return ({"Charging finished":"Färdigladdad","Connecting to car":"Ansluter","Waiting":"Väntar på laddning"})[z.charge_mode] || "Inkopplad"; }
+function chargeText(z){ const kw = (z.measure_power||0)/1000; if (kw > .1) return "Laddar "+f1(kw)+" kW"; if (!z["alarm_generic.car_connected"]) return "Inte inkopplad"; return ({plugged_in_paused:"Färdigladdad eller pausad", plugged_in:"Väntar på laddning"})[z.evcharger_charging_state] || "Inkopplad"; }
 /* the robot reports pause_clean only briefly, so a robot standing still on the floor counts as paused; a press shows its result right away */
 function vacRun(v){ const pd = S.vacPend && Date.now() < S.vacPend.until ? S.vacPend : null; return pd ? pd.paused === false && !pd.docking : !!v.is_cleaning; }
 function vacPaused(v){ const p = S.vacPend && Date.now() < S.vacPend.until ? S.vacPend.paused : null; if (p != null) return p; return !!v.pause_clean || (!v.is_cleaning && !v.dock); }
@@ -1820,7 +1851,7 @@ function carCard(){
   const con = !!z["alarm_generic.car_connected"], kw = (z.measure_power||0)/1000, chg = kw > .1, sess = z["meter_power.current_session"]||0, price = Number((S.vars[VAR.price]||{}).value);
   let b = img+'<div class="row" style="align-items:flex-end"><div class="grow"><span class="big num">'+f1(sess)+'</span><span class="unit">kWh denna laddning</span></div><div style="text-align:right"><b class="num">≈ '+f0(sess/0.17)+' km</b><div class="xs muted">räckvidd påfylld</div></div></div>'+
     '<div class="bar" style="margin:10px 0 4px;--bc:var(--warn)"><i style="width:'+clamp(sess/59*100,0,100)+'%"></i></div><div class="xs muted">'+f0(clamp(sess/59*100,0,100))+' % av ett batteri på 59 kWh'+(isFinite(price)&&price>0&&sess?' · cirka '+f0(sess*price)+' kr till dagens pris':'')+'</div>'+
-    '<div class="btnrow" style="margin-top:14px"><button type="button" class="btn'+(con?" pri":"")+'" data-act="toggle" data-id="'+DEV.zaptec+'" data-cap="charging_button" '+(con?"":"disabled style=\"opacity:.5\"")+'>'+ic(chg?"pause":"bolt",16)+(chg?"Pausa laddningen":con?"Ladda nu":"Ingen bil inkopplad")+'</button></div>'+
+    '<div class="btnrow" style="margin-top:14px"><button type="button" class="btn'+(con?" pri":"")+'" data-act="charge" data-id="'+DEV.zaptec+'" data-v="'+(chg?"stop":"start")+'" '+(con?"":"disabled style=\"opacity:.5\"")+'>'+ic(chg?"pause":"bolt",16)+(chg?"Pausa laddningen":con?"Ladda nu":"Ingen bil inkopplad")+'</button></div>'+
     '<div class="lbl">Laddbox Zaptec Go 2</div><div class="tiles"><div class="tile"><div class="k">Effekt nu</div><div class="v num">'+f1(kw)+'<span class="unit">kW</span></div></div><div class="tile"><div class="k">Förra laddningen</div><div class="v num">'+f1(z["meter_power.last_session"])+'<span class="unit">kWh</span></div></div><div class="tile"><div class="k">Totalt laddat</div><div class="v num">'+f0(z.meter_power)+'<span class="unit">kWh</span></div></div><div class="tile"><div class="k">Säkring</div><div class="v num">'+f0(z.available_installation_current)+'<span class="unit">A</span></div><div class="s">'+(z.cable_permanent_lock?"Kabeln är låst":"Kabeln är olåst")+'</div></div></div>'+
     '<div class="note">Bilens egen batterinivå finns inte i Homey. Siffrorna kommer från laddboxen, räckvidden är räknad på 17 kWh per 100 km.</div>';
   return card({title:"Cupra Born", ic:"car", c:"var(--warn)", right:'<span class="pill '+(chg?"ok":con?"info":"")+'">'+esc(chargeText(z))+'</span>'}, b);
@@ -1925,7 +1956,7 @@ function carSheet(d){
     '<img class="mimg" src="'+CAR_IMG+'" alt="" width="760" height="346" style="margin-top:10px">'+
     '<div class="row" style="align-items:flex-end"><div class="grow"><span class="big num">'+f1(sess)+'</span><span class="unit">kWh denna laddning</span></div><div style="text-align:right"><b class="num">≈ '+f0(sess/0.17)+' km</b><div class="xs muted">räckvidd påfylld</div></div></div>'+
     '<div class="xs muted" style="margin-top:4px">'+(isFinite(price)&&price>0&&sess?'Cirka '+f0(sess*price)+' kr till dagens pris':'')+'</div>'+
-    '<div class="btnrow" style="margin-top:12px"><button type="button" class="btn'+(con?" pri":"")+'" data-act="toggle" data-id="'+d.id+'" data-cap="charging_button" '+(con?"":"disabled style=\"opacity:.5\"")+'>'+ic(chg?"pause":"bolt",16)+(chg?"Pausa laddningen":con?"Ladda nu":"Ingen bil inkopplad")+'</button></div>'+
+    '<div class="btnrow" style="margin-top:12px"><button type="button" class="btn'+(con?" pri":"")+'" data-act="charge" data-id="'+d.id+'" data-v="'+(chg?"stop":"start")+'" '+(con?"":"disabled style=\"opacity:.5\"")+'>'+ic(chg?"pause":"bolt",16)+(chg?"Pausa laddningen":con?"Ladda nu":"Ingen bil inkopplad")+'</button></div>'+
     '<div class="lbl">Faser just nu</div><div class="xs muted">Ström per fas mot säkringen på '+FUSE+' A</div>'+ph+
     '<div class="lbl">Laddningar</div><div class="cons">'+kv("Effekt nu", f1(kw)+" kW")+kv("Förra laddningen", z["meter_power.last_session"]!=null?f1(z["meter_power.last_session"])+" kWh":"–")+kv("Totalt laddat", tot!=null?f0(tot)+" kWh":"–")+kv("Motsvarar ungefär", tot!=null?f0(tot/0.17)+" km":"–")+'</div>'+
     '<div class="lbl">Laddboxen</div><div class="cons">'+kv("Temperatur", z.measure_temperature!=null?f1(z.measure_temperature)+" °C":"–")+kv("Luftfuktighet", z.measure_humidity!=null?f0(z.measure_humidity)+" %":"–")+kv("Wifi", sigText(z.measure_signal_strength), z.measure_signal_strength!=null&&z.measure_signal_strength<=-80)+kv("Kabeln", z.cable_permanent_lock?"Låst i boxen":"Inte låst")+'</div>'+
@@ -1954,8 +1985,7 @@ const WMO = {0:"Klart",1:"Mest klart",2:"Halvklart",3:"Mulet",45:"Dimma",48:"Dim
 function wxIconText(t){ t=(t||"").toLowerCase(); if (/dimma/.test(t)) return "fog"; if (/snö/.test(t)) return "snowc"; if (/regn|skur/.test(t)) return "rain"; if (/åska/.test(t)) return "storm"; if (/halvklart|växlande/.test(t)) return "partly"; if (/klart|sol/.test(t)) return "sun"; return "cloud"; }
 function wxData(){ const j = getVarJSON(VAR.wx); if (j && (j.hourly || j.daily)) return j; const o = getVarJSON(VAR.wxOld); if (o && o.daily) return {daily:o.daily}; return j && j.error ? {error:j.reason||"okänt fel"} : null; }
 function nowCard(){
-  const sm = (dev(DEV.smhi)||{}).state || {}, w = wxData() || {}, cu = w.current || {}, ute = st(DEV.ute,"measure_temperature");
-  const temp = ute != null ? ute : sm.measure_air_temperature_cp != null ? sm.measure_air_temperature_cp : cu.temperature_2m;
+  const sm = (dev(DEV.smhi)||{}).state || {}, w = wxData() || {}, cu = w.current || {}, temp = outTemp();
   if (temp == null) return card({title:"Just nu", ic:"sun", c:"var(--info)"}, S.noMcp ? '<div class="muted">Vädret visas när appen är ansluten till Homey.</div>' : skel(2));
   const sit = sm.measure_weather_situation_cp || WMO[cu.weather_code] || "", feels = sm.air_temperature_feels_like_cp != null ? sm.air_temperature_feels_like_cp : cu.apparent_temperature;
   const d = w.daily, ti = d && d.time ? d.time.indexOf(todayStr()) : -1, hm = s => s ? s.slice(11,16) : "–";
@@ -2029,10 +2059,10 @@ function wxSheet(w, k, di){
   const night = iso => { const x = (d.time||[]).indexOf(iso.slice(0,10)); if (x < 0 || !d.sunrise) return false; return iso < d.sunrise[x] || iso > d.sunset[x]; };
   const hm = s => s ? s.slice(11,16) : "–", ti = (d.time||[]).indexOf(today);
   if (k === "now"){
-    const ute = st(DEV.ute,"measure_temperature"), temp = ute != null ? ute : sm.measure_air_temperature_cp != null ? sm.measure_air_temperature_cp : cu.temperature_2m;
+    const temp = outTemp();
     const sit = sm.measure_weather_situation_cp || WMO[cu.weather_code] || "", feels = sm.air_temperature_feels_like_cp != null ? sm.air_temperature_feels_like_cp : cu.apparent_temperature;
     const wind = sm.measure_wind_speed_cp != null ? sm.measure_wind_speed_cp : cu.wind_speed_10m, gust = sm.wind_gust_speed_cp != null ? sm.wind_gust_speed_cp : cu.wind_gusts_10m, wdir = sm.measure_wind_direction_cp != null ? sm.measure_wind_direction_cp : cu.wind_direction_10m;
-    const outs = (S.devices||[]).filter(x => x.type === "sensor" && x.state && typeof x.state.measure_temperature === "number" && /Trädgård|Altan/.test(x.zone||"") && !/pool/i.test(x.name));
+    const outs = (S.devices||[]).filter(x => x.type === "sensor" && x.state && typeof x.state.measure_temperature === "number" && /Trädgård|Altan/.test(x.zone||"") && !/pool/i.test(x.name) && !quietMin(x));
     const next = []; const now = Date.now() - 3600000; for (let i = 0; i < (h.time||[]).length && next.length < 12; i++) if (Date.parse(h.time[i]) >= now) next.push(i);
     return sheetFrame("Just nu hemma", "Lilltjäravägen", sit?'<span class="pill">'+esc(sit)+'</span>':'',
       '<div class="row" style="margin-top:14px"><span style="color:var(--info)">'+ic(sm.measure_weather_situation_cp?wxIconText(sit):wmoIcon(cu.weather_code, cu.is_day===0),64)+'</span><div class="grow"><div class="big num">'+(temp!=null?f1(temp):"–")+'°</div><div class="muted">'+(feels!=null?'känns som '+f0(feels)+'°':'')+(ti>=0?' · idag '+f0(d.temperature_2m_min[ti])+'° till '+f0(d.temperature_2m_max[ti])+'°':'')+'</div></div></div>'+
@@ -2041,7 +2071,7 @@ function wxSheet(w, k, di){
       (ti>=0&&d.sunrise?'<div class="lbl">Sol</div><div class="cons">'+kv("Upp", hm(d.sunrise[ti]))+kv("Ned", hm(d.sunset[ti]))+kv("Dagens längd", hDur(d.daylight_duration&&d.daylight_duration[ti]))+kv("Soltimmar", hDur(d.sunshine_duration&&d.sunshine_duration[ti]))+'</div>':'')+
       (outs.length?'<div class="lbl">Dina givare ute</div>'+outs.map(x => '<div class="li"><span class="grow">'+esc(x.name)+'<div class="xs muted">'+esc(zoneOf(x))+'</div></span><b class="num">'+f1(x.state.measure_temperature)+'°</b></div>').join(""):'')+
       (next.length?'<div class="lbl">Närmaste 12 timmarna</div>'+wxChart(h, next, night):'')+
-      '<div class="note">'+(sm.forecast_for_cp?'Väderläget kommer från SMHI ('+esc(String(sm.forecast_for_cp))+'), ':'')+'resten från Open-Meteo. Temperaturen är din utegivare när den finns.</div>');
+      '<div class="note">'+(sm.forecast_for_cp?'Väderläget kommer från SMHI ('+esc(String(sm.forecast_for_cp))+'), ':'')+'resten från Open-Meteo. Temperaturen är din utegivare när den skickar värden, annars SMHI.</div>');
   }
   if (k === "hours"){
     const now = Date.now() - 3600000, rows = []; for (let i = 0; i < (h.time||[]).length && rows.length < 48; i++) if (Date.parse(h.time[i]) >= now) rows.push(i);
@@ -2278,7 +2308,7 @@ function sweCard(){
 const lagetCache = {};
 function parseLaget(html){
   if (!html || html.length < 500 || typeof DOMParser === "undefined") return null;
-  const k = html.length; if (lagetCache[k] && lagetCache[k].head === html.slice(0,200)) return lagetCache[k].data;
+  const k = html.length; if (lagetCache[k] && lagetCache[k].raw === html) return lagetCache[k].data;
   const doc = new DOMParser().parseFromString(html, "text/html"), txt = el => el ? el.textContent.replace(/\s+/g," ").trim() : "";
   const out = {head:[], rows:[], last:null, next:null};
   const tbl = doc.querySelector("table.table--striped") || doc.querySelector("table");
@@ -2291,7 +2321,7 @@ function parseLaget(html){
   const nt = doc.querySelector(".pageHeaderUpcomingEvents__title");
   if (nt){ const box = nt.closest("a") || (nt.parentElement && nt.parentElement.parentElement), label = box ? txt(box.querySelector("p.pageHeaderUpcomingEvents__time")) : "";
     if (/match/i.test(label)) out.next = {opp:txt(nt), when:txt(box && box.querySelector("span.pageHeaderUpcomingEvents__time")), place:txt(box && box.querySelector(".pageHeaderUpcomingEvents__place"))}; }
-  lagetCache[k] = {head:html.slice(0,200), data:out}; return out;
+  lagetCache[k] = {raw:html, data:out}; return out;
 }
 /* laget.se: the full game list of the series, fetched on demand by "Dashboard: Sport fördjupning" */
 const MONI = {jan:0,feb:1,mar:2,apr:3,maj:4,jun:5,jul:6,aug:7,sep:8,okt:9,nov:10,dec:11};
@@ -2305,13 +2335,13 @@ function svDate(str, ref){
 const gamesCache = {};
 function lagetGames(t){
   const raw = (S.vars[t.g]||{}).value;
-  if (raw && raw.length > 500 && typeof DOMParser !== "undefined" && !(gamesCache[t.g] && gamesCache[t.g].len === raw.length)){
+  if (raw && raw.length > 500 && typeof DOMParser !== "undefined" && !(gamesCache[t.g] && gamesCache[t.g].raw === raw)){
     const doc = new DOMParser().parseFromString(raw, "text/html"), txt = el => el ? el.textContent.replace(/\s+/g," ").trim() : "";
     const games = Array.from(doc.querySelectorAll("tr.table__row")).map(tr => {
       const td = tr.querySelectorAll("td"), a = tr.querySelector("a"), names = txt(a).split(/\s+-\s+/), dt = svDate(txt(td[0])), r = txt(td[2]).replace(/\s/g,"").match(/^(\d+)-(\d+)$/), own = tr.querySelector(".own-team");
       return {t: dt ? dt.t : null, when: txt(td[0]), home: names[0]||"", away: names.slice(1).join(" - "), res: r ? [+r[1], +r[2]] : null, href: (tr.getAttribute("href")||(a&&a.getAttribute("href"))||"").trim(), mine: !!own, ownName: own ? txt(own) : ""};
     }).filter(g => g.t && g.home);
-    gamesCache[t.g] = {len: raw.length, games, at: Date.now()};
+    gamesCache[t.g] = {raw, games, at: Date.now()};
   }
   return gamesCache[t.g] ? gamesCache[t.g].games : null;
 }
@@ -2619,6 +2649,7 @@ document.addEventListener("click", e => {
     if (id === VACF.pause || id === VACF.resume || id === VACF.dock){ S.vacPend = {paused: id === VACF.pause, docking: id === VACF.dock, until: Date.now() + (id === VACF.dock ? 600000 : 90000)}; setTimeout(() => { render(); if (S.sheet && S.sheet.kind === "vac") renderSheet(); }, 50); [4000, 15000, 45000].forEach(ms => invalidate("list_devices", ms)); } }
   else if (a === "mood") act("set_mood", {moodId:id}, "Ljusscenen är på", b);
   else if (a === "scene") applyScene(id, b);
+  else if (a === "charge") setCaps({[id]:{evcharger_charging: b.dataset.v === "start"}});
   else if (a === "toggle"){ const cap = b.dataset.cap; setCaps({[id]:{[cap]:!st(id,cap)}}); }
   else if (a === "press") act("set_devices_capabilities_values", {state:{[id]:{[b.dataset.cap]:true}}}, null, b);
   else if (a === "cap") setCaps({[id]:{[b.dataset.cap]:b.dataset.v}});
