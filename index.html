@@ -378,6 +378,7 @@ const DEV = {
   dongle:"251bab0f-38ee-412a-afbd-babe6bee2ec7", pulse:"c87cf6fd-63f1-44b5-9ded-4aa16c167e78", solar:"79b62b3e-1dbe-4a46-8901-435ce79fbbae", solarMb:"dc43d2ff-74b1-4c43-9549-344c02abc112",
   zaptec:"55882b20-2620-45ce-830a-066a7b7a8234", vac:"7fb7de6a-d8c6-49e3-afa4-5370175c617a", mower:"03237205-43f1-4b48-9e6f-573da9ee77a0",
   ajax:"ef06212d-1cdd-42fd-9e4e-bced00dbee59", sensibo:"ee98ff5f-bc76-45ea-bd37-97d458c3c02d", floor:"7ed81803-a4d0-4e8f-8f46-e86bdde6998c",
+  nibe:"a5ec37a2-ad5a-4de1-b972-94e7f96200fd",
   smhi:"5335d859-42a1-404c-9973-fa740bfc5e63", ute:"8f82ef0f-1c3e-4d52-b5a6-042189925bec"
 };
 const VAR = {
@@ -1131,11 +1132,12 @@ function solState(){ const mb = (dev(DEV.solarMb)||{}).state, cl = (dev(DEV.sola
 function playing(){ return (S.devices||[]).filter(d => d.type==="speaker" && d.state.speaker_playing === true && !/^Alla |^Inne$/.test(d.name)); }
 /* Givare som slutat skicka. Homeys flöden "Givarvakt" räknar minuter sedan senaste värdet; givare utan räknare
    bedöms på temperaturhistoriken: exakt samma värde i minst tre dygn. Ger antal minuter, eller 0 om givaren lever. */
-const QUIET = {"Kök":"10f71e10-d905-4282-81f8-7270715a0c8a","Vardagsrum":"260ee177-939c-4411-b6cf-d8231eaa0d5e","Höger Kyl":"39ffd8c2-5dd4-45cb-9bc6-504998027994","Badrum":"3d07b9f4-4f74-474f-94cd-5ec98244f1d9","Poolen":"4d5fc3c7-af90-42f5-8ba5-c5e6fe0c066d","WS-1100":"4e9ea8cc-4b6b-4bbe-981d-788776618e23","Vänster Frys":"4ed92336-eee7-4217-b28a-727a0b40c18c","Neos Rum":"60e06c04-a245-43a1-9b56-2c4d071cc66e","Vänster Kyl":"6c74017e-cbf1-4ccc-860f-c8daba27d33b","Ute":"7bb278d2-5cb0-446e-bef0-d3e4685a782d","Tvättrummet":"a95066ff-7443-4d87-8397-b5b70ce9bcee","Akvarium":"abb758f5-3857-4b53-9dfc-23920f68c053","Toaletten":"ae9c3faa-f77d-4a40-bf82-0c61c285ec6b","Ölkyl":"aec702ba-4d13-44de-a8a2-8917e0f42051","Enzos Rum":"b4ddc635-e712-4e90-8021-08f1bae2ea80","Master Bedroom":"bd705192-1a41-4838-8670-58a482e4feb9","Höger Frys":"ce15a64d-c579-462a-9f6c-4c79a97db561","Förrådet":"d8c9dc62-5350-4fb8-9742-f312af069c3a"};
+const QUIET = {"Kök":"10f71e10-d905-4282-81f8-7270715a0c8a","Vardagsrum":"260ee177-939c-4411-b6cf-d8231eaa0d5e","Höger Kyl":"39ffd8c2-5dd4-45cb-9bc6-504998027994","Badrum":"3d07b9f4-4f74-474f-94cd-5ec98244f1d9","Poolen":"4d5fc3c7-af90-42f5-8ba5-c5e6fe0c066d","WS-1100":"4e9ea8cc-4b6b-4bbe-981d-788776618e23","Vänster Frys":"4ed92336-eee7-4217-b28a-727a0b40c18c","Neos Rum":"60e06c04-a245-43a1-9b56-2c4d071cc66e","Vänster Kyl":"6c74017e-cbf1-4ccc-860f-c8daba27d33b","Ute":"7bb278d2-5cb0-446e-bef0-d3e4685a782d","Tvättrummet":"a95066ff-7443-4d87-8397-b5b70ce9bcee","Toaletten":"ae9c3faa-f77d-4a40-bf82-0c61c285ec6b","Ölkyl":"aec702ba-4d13-44de-a8a2-8917e0f42051","Enzos Rum":"b4ddc635-e712-4e90-8021-08f1bae2ea80","Master Bedroom":"bd705192-1a41-4838-8670-58a482e4feb9","Höger Frys":"ce15a64d-c579-462a-9f6c-4c79a97db561","Förrådet":"d8c9dc62-5350-4fb8-9742-f312af069c3a"};
+const goneSensor = d => /akvarium/i.test(d.name);  /* akvariet finns inte kvar; byter givaren namn syns den igen */
 const QUIET_MIN = 720;  /* samma gräns som notiserna i Homey: 12 timmar */
 const sensName = d => d.name.replace(/^Temperatur(\/Fukt)?\s*/,"").trim();
 function quietMin(d){
-  if (!d || d.type !== "sensor" || d.id === DEV.smhi || !d.state || d.state.measure_temperature == null) return 0;
+  if (!d || d.type !== "sensor" || d.id === DEV.smhi || goneSensor(d) || !d.state || d.state.measure_temperature == null) return 0;
   const c = QUIET[sensName(d)], n = c && S.vars[c] ? Number(S.vars[c].value) : NaN; if (isFinite(n)) return n > QUIET_MIN ? n : 0;
   const j = getVarJSON(VAR_TEMPH), p = j && j.d31, a = ((p && p.s && p.s[d.id]) || []).filter(v => v != null); if (!p || !(p.step > 0) || a.length < 2) return 0;
   let k = a.length-1; while (k > 0 && a[k-1] === a[a.length-1]) k--;
@@ -1147,7 +1149,7 @@ function outTemp(){
   const u = st(DEV.ute,"measure_temperature"), sm = st(DEV.smhi,"measure_air_temperature_cp"), cu = (wxData()||{}).current || {};
   return u != null && !quietMin(dev(DEV.ute)) ? u : sm != null ? sm : cu.temperature_2m;
 }
-const MAIN_FUSE = 20;  /* huvudsäkring i ampere */
+const MAIN_FUSE = 20, FUSE_ALARM = 23;  /* huvudsäkring i ampere, och från vilken ström appen varnar */
 function alerts(){
   const out = [], add = (cls, text, href) => out.push({cls, text, href});
   const al = alarmInfo(); if (al && al.trouble.length) add("bad", "Larmet rapporterar: "+al.trouble.map(k => ({alarm_fire:"brand", alarm_water:"vatten", alarm_co:"kolmonoxid", alarm_tamper:"sabotage", alarm_generic:"larm"}[k])).join(", "), "#hem");
@@ -1157,7 +1159,7 @@ function alerts(){
     if (al.s.ajax_ac_power === false) add("bad", "Larmet saknar nätström och går på batteri", "#hem");
     if (al.s.alarm_battery === true) add("warn", "Larmet rapporterar lågt batteri, se Ajax-appen", "#hem");
   }
-  const pu = (dev(DEV.pulse)||{}).state || {}, hi = [1,2,3].map(i => ({i, a:pu["measure_current.L"+i]||0})).filter(x => x.a >= MAIN_FUSE);
+  const pu = (dev(DEV.pulse)||{}).state || {}, hi = [1,2,3].map(i => ({i, a:pu["measure_current.L"+i]||0})).filter(x => x.a >= FUSE_ALARM);
   if (hi.length) add("warn", "Hög belastning: "+hi.map(x => "L"+x.i+" "+f1(x.a)+" A").join(", ")+" (huvudsäkring "+MAIN_FUSE+" A)", "#hem");
   const quiet = (S.devices||[]).map(d => ({d, m:quietMin(d)})).filter(x => x.m), qTxt = a => a.map(x => sensName(x.d)+" ("+quietTxt(x.m)+")").join(", "), isCold = x => /frys|kyl/i.test(x.d.name);
   if (quiet.some(isCold)) add("bad", "Inga nya värden från kyl och frys: "+qTxt(quiet.filter(isCold)), "#klimat");
@@ -1168,11 +1170,11 @@ function alerts(){
     else if (/kyl/i.test(n) && !/ölkyl/i.test(n) && s.measure_temperature > 8) add("warn", n.replace("Temperatur ","")+" är "+f1(s.measure_temperature)+"°", "#klimat");
     if (d.type === "sensor" && s.measure_battery != null && s.measure_battery < 20) add("warn", n+": batteri "+f0(s.measure_battery)+" %");
     if (d.type === "sensor" && s.measure_battery == null && s.alarm_battery === true) add("warn", n+": lågt batteri");
-    if (/akvarium/i.test(n) && s.measure_temperature != null && !quietMin(d) && (s.measure_temperature < 14 || s.measure_temperature > 28)) add("warn", "Akvariet är "+f1(s.measure_temperature)+"°", "#klimat");
     if (s.alarm_motion === true) add("info", "Rörelse vid "+n.trim());
   });
   const so = solState(); if (so && (so.alarm_problem || so.alarm_connectivity)) add("warn", "Växelriktaren för solcellerna rapporterar problem", "#hem");
   const se = (dev(DEV.sensibo)||{}).state; if (se && se.alarm_filter && !(Date.now() - Math.max(S.filterDone||0, Date.parse((S.vars[FILTER_LOG]||{}).value||"")||0) < 3*3600000)) add("warn", "Luftvärmepumpens filter behöver rengöras", "#klimat");
+  const nb = (dev(DEV.nibe)||{}).state, nl = getVarJSON(NIBE.alarm) || {}; if (nb && nl.lost) add("bad", "Nibe-värmepumpen har tappat kontakten med Homey", "#klimat"); else if (nb && nl.cold) add("bad", "Varmvattnet är nere på "+f1(nb["measure_temperature.hot_water_top"])+"°", "#klimat");
   const v = (dev(DEV.vac)||{}).state; if (v){ if (v.alarm_stuck) add("bad","Dammsugaren har fastnat","#maskiner"); if (v.alarm_bin_full) add("warn","Dammsugarens behållare är full","#maskiner"); if (v.alarm_tank_empty||v.alarm_water_box_empty) add("warn","Dammsugarens vattentank är tom","#maskiner"); }
   const mw = (dev(DEV.mower)||{}).state; if (mw && (mw.alarm_generic || /error|stuck/i.test(mw.mower_status||""))) add("bad","Gräsklipparen behöver hjälp","#maskiner");
   const z = (dev(DEV.zaptec)||{}).state; if (z && z["alarm_generic.car_connected"] && (z.measure_power||0) < 100 && z.evcharger_charging_state !== "plugged_in_paused") add("info","Cupran är inkopplad men laddar inte","#maskiner");
@@ -1479,16 +1481,41 @@ function tempHistCard(T, short){
   else body = histBlockBody("homey:device:"+sel.id+":measure_temperature", v => f1(v)+"°", "#2ccfff");
   return card({title:"Temperatur över tid", ic:"therm", c:"var(--accent)", right: sel.state.measure_temperature!=null ? '<span class="pill num">'+f1(sel.state.measure_temperature)+'°</span>' : ""}, pick+seg+body);
 }
+/* ---------- Nibe F370 ---------- */
+/* flödet "Ventilation: höj 45 min" sparar sluttiden i ventTill, och "Duschventilation: Toalett" stänger av när tiden är ute */
+const NIBE = {vent45:"481aba01-1361-4fee-8451-2c9878b9db3e", ventTill:"fe84c298-287a-45ee-9da5-a84cb9789971", alarm:"8be1ba2e-3e0d-4778-8463-97eec4c181d2", lux:"state_button.temp_lux", vent:"state_button.ventilation_boost"};
+/* pumpen svarar långsamt, så ett tryck visas direkt och gäller tills Homey hunnit ikapp */
+function nibeOn(cap){ const p = (S.nibePend||{})[cap]; return p && Date.now() < p.until ? p.v : st(DEV.nibe, cap) === true; }
+async function nibeSet(cap, on, b){
+  S.nibePend = Object.assign({}, S.nibePend, {[cap]:{v:on, until:Date.now()+45000}}); render();
+  const ok = cap === NIBE.vent && on ? await act("start_flow", {flowId:NIBE.vent45, flowType:"advanced"}, "Ventilationen höjs i 45 minuter", b)
+    : await act("set_devices_capabilities_values", {state:{[DEV.nibe]:{[cap]:on}}}, cap === NIBE.vent ? "Ventilationen går tillbaka till normalt" : on ? "Extra varmvatten är på" : "Extra varmvatten är av", b);
+  if (!ok) delete S.nibePend[cap]; else { [5000, 20000].forEach(ms => { invalidate("list_devices", ms); invalidate("list_variables", ms); }); setTimeout(render, 45500); }
+  render();
+}
+function nibeCard(){
+  const s = (dev(DEV.nibe)||{}).state; if (!s) return "";
+  const deg = v => v != null ? f1(v)+"°" : "–", run = /operat|run/i.test(s.status_compressor||"");
+  const mode = ({"hot water":"Gör varmvatten", heating:"Värmer huset", cooling:"Kyler", pool:"Värmer pool", off:"Vilar"})[String(s.status_heatpump||"").toLowerCase()] || s.status_heatpump || "Okänt läge";
+  const comp = ({operating:"Igång", running:"Igång", off:"Av", starting:"Startar", stopping:"Stannar"})[String(s.status_compressor||"").toLowerCase()] || s.status_compressor || "–";
+  const al = getVarJSON(NIBE.alarm) || {}, lux = nibeOn(NIBE.lux), vent = nibeOn(NIBE.vent), till = Number((S.vars[NIBE.ventTill]||{}).value)||0;
+  const sw = (cap, on, t, sub) => '<div class="row" style="margin-top:12px"><div class="grow"><b>'+t+'</b><div class="xs muted">'+sub+'</div></div><button type="button" class="sw" role="switch" aria-checked="'+on+'" data-act="nibe" data-cap="'+cap+'" aria-label="'+t+'"></button></div>';
+  return card({title:"Nibe värmepump", ic:"home", c:"var(--warn)", right:al.lost ? '<span class="pill warn">Ingen kontakt</span>' : '<span class="pill '+(run?"ok":"")+'">'+esc(mode)+'</span>'},
+    '<div class="row" style="align-items:flex-end"><div class="grow"><div class="xs muted">Varmvatten</div><span class="big num" style="font-size:38px">'+deg(s["measure_temperature.hot_water_top"])+'</span></div><div style="text-align:right"><div class="xs muted">Inne vid pumpen</div><div class="mid num">'+deg(s["measure_temperature.room"])+'</div><div class="xs muted num">mål '+deg(s["target_temperature.room"])+'</div></div></div>'+
+    sw(NIBE.lux, lux, "Extra varmvatten", lux ? "På, tryck för att stänga av" : "Bra före många duschar eller ett bad")+
+    sw(NIBE.vent, vent, "Höj ventilationen", vent ? (till > Date.now() ? "På till "+tFmt.format(till) : "På just nu") : "45 minuter, till exempel vid matlagning")+
+    '<div class="cons" style="margin-top:14px">'+kv("Kompressor", esc(comp))+kv("Starter senaste dygnet", al.starts24 != null ? f0(al.starts24) : "–", al.starts24 > 30)+kv("Framledning", deg(s["measure_temperature.supply_line"]))+kv("Returledning", deg(s["measure_temperature.return_line"]))+kv("Frånluftsfläkt", s["measure_fan_speed.exhaust_air"] != null ? f0(s["measure_fan_speed.exhaust_air"])+" %" : "–")+kv("Ute enligt pumpen", deg(s["measure_temperature.outdoor"]))+'</div>');
+}
 function viewKlimat(){
   if (!S.devices) return '<h1 class="vt">Klimat</h1>'+card({}, skel(4));
-  const T = S.devices.filter(d => d.type === "sensor" && d.state.measure_temperature != null && d.id !== DEV.smhi);
+  const T = S.devices.filter(d => d.type === "sensor" && d.state.measure_temperature != null && d.id !== DEV.smhi && !goneSensor(d));
   const short = n => n.replace(/^Temperatur(\/Fukt)?\s*/,"");
-  const cold = T.filter(d => /frys|kyl/i.test(d.name)), out = T.filter(d => /^Temperatur Ute|Rimbo|Poolen/.test(d.name)), misc = T.filter(d => /WH2|WS-1100|Förrådet|Akvarium|Lägenheten/.test(d.name));
+  const cold = T.filter(d => /frys|kyl/i.test(d.name)), out = T.filter(d => /^Temperatur Ute|Rimbo|Poolen/.test(d.name)), misc = T.filter(d => /WH2|WS-1100|Förrådet|Lägenheten/.test(d.name));
   const inne = T.filter(d => !cold.includes(d) && !out.includes(d) && !misc.includes(d));
   const tile = (d, extra) => '<div class="tt" style="--tc:'+tCol(d.state.measure_temperature)+'"><div class="xs muted ellip">'+esc(short(d.name))+'</div><div class="mid num" style="font-size:22px">'+f1(d.state.measure_temperature)+'°</div>'+(d.state.measure_humidity!=null?'<div class="xs muted num">'+f0(d.state.measure_humidity)+' % fukt</div>':'')+(quietMin(d)?'<div class="xs" style="color:var(--warn)">tyst i '+quietTxt(quietMin(d))+'</div>':'')+(extra||"")+'</div>';
   const live = inne.filter(d => !quietMin(d)), avg = live.length ? live.reduce((s,d)=>s+d.state.measure_temperature,0)/live.length : null;
   const se = (dev(DEV.sensibo)||{}).state, fl = (dev(DEV.floor)||{}).state;
-  let ctl = "";
+  let ctl = nibeCard();
   if (se){
     const modes = [["heat","Värme"],["cool","Kyla"],["auto","Auto"],["fan","Fläkt"]], fans = [["quiet","Tyst"],["low","Låg"],["medium","Mellan"],["high","Hög"],["auto","Auto"]];
     ctl += card({title:"Luftvärmepump i hallen", ic:"therm", c:"var(--info)", right:'<button type="button" class="sw" role="switch" aria-checked="'+!!se.se_onoff+'" data-act="toggle" data-id="'+DEV.sensibo+'" data-cap="se_onoff" aria-label="Luftvärmepump på eller av"></button>'},
@@ -2649,6 +2676,7 @@ document.addEventListener("click", e => {
     if (id === VACF.pause || id === VACF.resume || id === VACF.dock){ S.vacPend = {paused: id === VACF.pause, docking: id === VACF.dock, until: Date.now() + (id === VACF.dock ? 600000 : 90000)}; setTimeout(() => { render(); if (S.sheet && S.sheet.kind === "vac") renderSheet(); }, 50); [4000, 15000, 45000].forEach(ms => invalidate("list_devices", ms)); } }
   else if (a === "mood") act("set_mood", {moodId:id}, "Ljusscenen är på", b);
   else if (a === "scene") applyScene(id, b);
+  else if (a === "nibe") nibeSet(b.dataset.cap, !nibeOn(b.dataset.cap), b);
   else if (a === "charge") setCaps({[id]:{evcharger_charging: b.dataset.v === "start"}});
   else if (a === "toggle"){ const cap = b.dataset.cap; setCaps({[id]:{[cap]:!st(id,cap)}}); }
   else if (a === "press") act("set_devices_capabilities_values", {state:{[id]:{[b.dataset.cap]:true}}}, null, b);
