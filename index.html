@@ -1495,9 +1495,10 @@ function shortcutsCard(){
 /* ---------- glömt på: larmet är på men något är igång inne (samma regler som flödet "Larm: glömt på") ---------- */
 const FG_AWAY = ["5a3ed0c0","5da1b1e1","55d4dfef","2475a7af"], FG_FLOOR = 22;  /* lampor som bortaläget tänder, och golvvärmens vanliga temperatur */
 const ownTimer = d => d.id.startsWith("6cfa2a15");  /* uttaget Akvarium har egen timer */
+const mayGlow = d => d.id.startsWith("ba817ca0");  /* Julgranen får lysa när ingen är hemma */
 function forgot(){
   const al = alarmInfo(), lh = getVarJSON(VAR_ALH), l = lh && lh.log && lh.log[0]; if (!al || al.state !== "armed" || al.trouble.length || !l || l.s !== "armed" || Date.now() - l.t < 2*60000) return null;
-  const aw = awayInfo().on, L = lights().filter(d => d.state.onoff === true && zoneOf(d) !== "Trädgård" && !ownTimer(d) && !(aw && FG_AWAY.some(x => d.id.startsWith(x))));
+  const aw = awayInfo().on, L = lights().filter(d => d.state.onoff === true && zoneOf(d) !== "Trädgård" && !ownTimer(d) && !mayGlow(d) && !(aw && FG_AWAY.some(x => d.id.startsWith(x))));
   const f = (dev(DEV.floor)||{}).state, floor = f && f.onoff === true && f.target_temperature > FG_FLOOR ? f.target_temperature : null;
   return L.length || floor != null ? {L, floor, t:l.t} : null;
 }
