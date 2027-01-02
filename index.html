@@ -456,6 +456,7 @@ const P = {
   snow:'<path d="M12 2v20M4 7l16 10M20 7 4 17"/><path d="m9 4 3 2 3-2M9 20l3-2 3 2"/>',
   ball:'<circle cx="12" cy="12" r="9"/><path d="m12 7 4 3-1.5 4.5h-5L8 10z"/><path d="M12 7V3M16 10l4-1M14.5 14.5 17 18M9.5 14.5 7 18M8 10 4 9"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
   moon:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
   cloud:'<path d="M7 18a4 4 0 0 1-.5-8A5.5 5.5 0 0 1 17 9.5a4.3 4.3 0 0 1 0 8.5z"/>',
   partly:'<circle cx="8" cy="8" r="3"/><path d="M8 2v1.5M2 8h1.5M3.8 3.8l1 1M12.2 3.8l-1 1"/><path d="M10 20a3.5 3.5 0 0 1-.4-7A4.8 4.8 0 0 1 18.5 12a3.8 3.8 0 0 1 0 8z"/>',
@@ -1074,6 +1075,7 @@ function renderSheetBody(){
   if (S.sheet.kind === "uh" || S.sheet.kind === "uhadd"){ const h = S.sheet.kind === "uh" ? uhSheet() : uhAddSheet(); if (!h) S.sheet = null; host.innerHTML = h; if (h) bindSheetDrag(); return; }
   if (S.sheet.kind === "man"){ host.innerHTML = monthSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "min"){ host.innerHTML = minSheet(); bindSheetDrag(); return; }
+  if (S.sheet.kind === "rop"){ host.innerHTML = ropSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "not"){ host.innerHTML = notSheet(); bindSheetDrag(); return; }
   if (S.sheet.kind === "page"){ host.innerHTML = pageSheet(S.sheet.v); bindSheetDrag(); return; }
   if (S.sheet.kind === "home"){ host.innerHTML = homeSheet(); bindSheetDrag(); return; }
@@ -1213,6 +1215,69 @@ function heroCard(){
 }
 function quickCard(){
   return card({title:"Snabbval", ic:"bolt"}, '<div class="quick">'+QUICK.map(q => '<button type="button" class="q" style="--c:'+q.c+'" '+(q.flow?'data-act="flow" data-id="'+q.flow+'" data-done="'+esc(q.label)+' startat"':'data-act="'+q.act+'"')+'><span class="qi">'+ic(q.ic,18)+'</span>'+esc(q.label)+'</button>').join("")+'</div>');
+}
+/* ---------- ropa: fasta röster som spelas på Sonos genom Homey. Tyst tid bevakas av flödet "App: Ropet" ---------- */
+const ROP_VAL = "c7fa205e-fd2f-4414-abef-48a4874fe18b", ROP_REQ = "7a3dd510-965c-4c92-9c04-fcad858991b3", ROP_ST = "3e1a18de-6d3c-4cae-88a8-ecaa4e846a16", ROP_FLOW = "c2a50a4f-de6a-46aa-9dd6-efe1242449c5";
+const ROP = [{k:"mat", n:"Maten är klar", ic:"bell", c:"var(--lamp)"},{k:"tran", n:"Dags för träning", ic:"ball", c:"var(--ok)"},{k:"sov", n:"Läggdags", ic:"moon", c:"var(--info)"}];
+const ROP_TXT = {
+  mat:[["Henrik","Då var maten klar. Lägg ifrån er det ni har för händer, och kom och ät."],["Marie-Claude","À table! Maten är serverad. Och inga smulor på golvet!"],["Filmtrailern","I ett hus, långt ute på landet, är maten äntligen klar."],["Oskar","Hörni, nu är det käk!"]],
+  tran:[["Henrik","Nu är det dags att åka till träningen."],["Jean-Claude","Allez, allez! Det är dags för träning."],["Filmtrailern","Väskan är packad. Skorna är knutna."],["Oskar","Sist ut till bilen bär väskorna."]],
+  sov:[["Henrik","Borsta tänderna, lägg undan mobilen, och sov så gott."]],
+  "mc-start":[["Börjar städa","Upp med fötterna, s'il vous plaît!"],["Börjar städa","Någon måste ju hålla ordning i det här huset!"]],
+  "mc-klar":[["Klar","Vem har lagt strumpor under soffan igen?"],["Klar","Applåder tas emot vid dockan."],["Klar","Har ni haft kalas utan mig?"]],
+  "mc-fast":[["Har fastnat","Jag har faktiskt inga armar."]],
+  "jc-start":[["Börjar klippa","Inga fotbollar på MIN gräsmatta!"],["Börjar klippa","Vissa av oss har ingen semester."]],
+  "jc-klar":[["Klar","Magnifique! Gå inte på den."],["Klar","Som en golfbana i Provence. Nästan."]],
+  "jc-regn":[["Åker hem i regn","Oh là là, regn igen!"]],
+  "jc-fast":[["Har fastnat","Kom ut och hjälp en gammal man."]]
+};
+const ropCfg = () => { const c = S.ropL || getVarJSON(ROP_VAL) || {}, l = (x, d) => Array.isArray(x) ? x.filter(i => FAV_TO.some(f => f.id === i)) : d; return {to:l(c.to, FAV_TO.map(f => f.id)), mto:l(c.mto, [FAV_TO[0].id]), vol:Number(c.vol) || 35, q:Array.isArray(c.q) && c.q.length === 2 ? c.q.map(Number) : [22,7], mc:c.mc !== false, jc:c.jc !== false}; };
+const ropNames = l => l.length === FAV_TO.length ? "alla Sonos" : FAV_TO.filter(f => l.includes(f.id)).map(f => f.name).join(" och ") || "ingen högtalare vald";
+const kl2 = h => String(h).padStart(2,"0");
+function ropQuiet(c){ const h = new Date().getHours(), [a, b] = c.q; return a === b ? false : a > b ? h >= a || h < b : h >= a && h < b; }
+function ropCard(){
+  const c = ropCfg(), tyst = ropQuiet(c);
+  return card({id:"rop", title:"Ropa i huset", ic:"vol", c:"var(--lamp)", right:tyst ? '<span class="pill info">Tyst tid</span>' : ""}, '<div class="quick" style="grid-template-columns:repeat(3,minmax(0,1fr))">'+ROP.map(r => '<button type="button" class="q" style="--c:'+r.c+(tyst ? ";opacity:.5" : "")+'" data-act="rop" data-k="'+r.k+'"'+(S.ropBusy ? " disabled" : "")+'><span class="qi">'+ic(r.ic,18)+'</span>'+(S.ropBusy === r.k ? "Ropar…" : r.n)+'</button>').join("")+'</div>'+
+    '<div class="row" style="margin-top:12px"><span class="grow small muted">'+(tyst ? "Inget låter mellan "+kl2(c.q[0])+" och "+kl2(c.q[1]) : "Hörs i "+ropNames(c.to)+" · "+c.vol+" %")+'</span><button type="button" class="more" data-act="ropsheet">Ändra</button></div>');
+}
+let ropT = null, ropCfgQ = Promise.resolve(), ropAudio = null;
+function ropSave(o){  /* syns direkt, skickas till Homey när man slutat trycka */
+  S.ropL = {...ropCfg(), ...o}; render(); renderSheet(); clearTimeout(ropT);
+  ropT = setTimeout(() => { ropCfgQ = ropCfgQ.then(async () => { const v = S.ropL; if (!v) return; try { await setVar(ROP_VAL, JSON.stringify(v)); invalidate("list_variables", 0); await new Promise(r => setTimeout(r, 1500)); } catch(e){ toast(errText(e)); } if (S.ropL === v){ S.ropL = null; render(); if (S.sheet) renderSheet(); } }); }, 500);
+}
+async function ropSend(k){
+  const c = ropCfg(); if (S.ropBusy) return;
+  if (!S.mcp){ toast("Öppna appen i Claude med Homey kopplad."); return; }
+  if (ropQuiet(c)){ toast("Tyst tid "+kl2(c.q[0])+"–"+kl2(c.q[1])+", inget spelas"); return; }
+  if (!c.to.length){ toast("Välj minst en högtalare först"); S.sheet = {kind:"rop"}; renderSheet(); return; }
+  S.ropBusy = k; render(); let res = null; const t = Date.now();
+  try {
+    if (S.ropL) { const v = S.ropL; clearTimeout(ropT); await setVar(ROP_VAL, JSON.stringify(v)); if (S.ropL === v) S.ropL = null; }
+    await setVar(ROP_REQ, JSON.stringify({t, k})); await S.mcp.callTool(HOMEY, "start_flow", {flowId:ROP_FLOW, flowType:"advanced"});
+    for (let i = 0; i < 8 && !res; i++){ await new Promise(r => setTimeout(r, 900)); invalidate("list_variables", 0); await new Promise(r => setTimeout(r, 600)); const x = (getVarJSON(ROP_ST)||{}).res; if (x && x.t === t) res = x; }
+    toast(!res ? "Homey svarade inte, försök igen" : res.ok ? (res.n < res.av ? "Ropet hördes i "+res.n+" av "+res.av+" högtalare" : "Ropet är ute") : res.msg || "Det gick inte att ropa");
+  } catch(e){ toast(errText(e)); }
+  S.ropBusy = null; render();
+}
+function ropPlay(f){  /* lyssna i den egna mobilen, låter inte i huset */
+  if (ropAudio){ ropAudio.pause(); const same = S.ropNow === f; ropAudio = null; S.ropNow = null; if (same){ renderSheet(); return; } }
+  const a = ropAudio = new Audio("rop/"+f+".mp3"), end = () => { if (ropAudio === a){ ropAudio = null; S.ropNow = null; if (S.sheet && S.sheet.kind === "rop") renderSheet(); } };
+  S.ropNow = f; a.onended = end; renderSheet(); const p = a.play(); if (p) p.catch(() => { if (ropAudio === a) toast("Det gick inte att spela upp här"); end(); });
+}
+function ropSheet(){
+  const c = ropCfg(), lg = ((getVarJSON(ROP_ST)||{}).logg || []).filter(x => Array.isArray(x) && ROP_TXT[x[1]] && ROP_TXT[x[1]][x[2]-1]);
+  const who = (key, l) => '<div class="seg">'+FAV_TO.map(f => '<button type="button" data-act="ropto" data-k="'+key+'" data-id="'+f.id+'" aria-pressed="'+l.includes(f.id)+'">'+f.name+'</button>').join("")+'</div>';
+  const st = (k, v, t) => '<div class="stepper"><button type="button" data-act="ropstep" data-k="'+k+'" data-d="-1" aria-label="'+t+', minska">−</button><b class="num" style="min-width:52px;text-align:center">'+v+'</b><button type="button" data-act="ropstep" data-k="'+k+'" data-d="1" aria-label="'+t+', öka">+</button></div>';
+  const sw = (k, n, sub) => '<div class="li"><span class="grow"><b>'+n+'</b><div class="xs muted">'+sub+'</div></span><button type="button" class="sw" role="switch" aria-checked="'+c[k]+'" data-act="ropsw" data-k="'+k+'" aria-label="'+n+' pratar"></button></div>';
+  const lines = ks => '<div class="list">'+ks.flatMap(k => ROP_TXT[k].map((x, i) => { const f = k+(i+1), on = S.ropNow === f; return '<div class="li"><button type="button" class="iconbtn" style="width:44px;height:44px" data-act="ropplay" data-k="'+f+'" aria-label="'+(on ? "Stoppa" : "Lyssna på")+' '+esc(x[0]+": "+x[1])+'">'+ic(on ? "pause" : "play",16)+'</button><span class="grow"><b>'+x[0]+'</b><div class="xs muted">'+esc(x[1])+'</div></span></div>'; })).join("")+'</div>';
+  return sheetFrame("Ropa i huset", "Spelas på Sonos genom Homey", "",
+    '<div class="lbl">Ropen hörs i</div>'+who("to", c.to)+'<div class="lbl">Maskinerna hörs i</div>'+who("mto", c.mto)+
+    '<div class="row" style="margin-top:16px"><span class="grow"><b>Volym</b><div class="xs muted">För alla röster</div></span>'+st("vol", c.vol+" %", "Volym")+'</div>'+
+    '<div class="row" style="margin-top:12px"><span class="grow"><b>Tyst från</b></span>'+st("q0", kl2(c.q[0])+":00", "Tyst från")+'</div><div class="row" style="margin-top:8px"><span class="grow"><b>Tyst till</b></span>'+st("q1", kl2(c.q[1])+":00", "Tyst till")+'</div><div class="note">'+(c.q[0] === c.q[1] ? "Ingen tyst tid. Rop och repliker kan låta mitt i natten." : "Under tyst tid låter inget, varken rop eller maskiner.")+'</div>'+
+    '<div class="lbl">Maskinerna pratar själva</div><div class="list">'+sw("mc", "Marie-Claude", "När hon börjar städa, är klar eller har fastnat")+sw("jc", "Jean-Claude", "När han börjar klippa, är klar, fastnar eller åker hem i regn")+'</div><div class="note">Bara när larmet är av, så de pratar inte för ett tomt hus.</div>'+
+    (lg.length ? '<div class="lbl">Senast sagt</div><div class="list">'+lg.slice(0,4).map(x => '<div class="li"><span class="grow">'+(/^mc/.test(x[1]) ? "Marie-Claude" : /^jc/.test(x[1]) ? "Jean-Claude" : (ROP.find(r => r.k === x[1])||{}).n)+'<div class="xs muted">'+esc(ROP_TXT[x[1]][x[2]-1][1])+'</div></span><span class="xs muted num">'+whenTxt(x[0])+'</span></div>').join("")+'</div>' : "")+
+    '<div class="lbl">Lyssna i mobilen</div><div class="xs muted" style="margin-bottom:6px">Låter bara här, inte i huset</div>'+ROP.map(r => '<div class="small" style="font-weight:700;margin-top:10px">'+r.n+'</div>'+lines([r.k])).join("")+
+    '<div class="small" style="font-weight:700;margin-top:14px">Marie-Claude</div>'+lines(["mc-start","mc-klar","mc-fast"])+'<div class="small" style="font-weight:700;margin-top:14px">Jean-Claude</div>'+lines(["jc-start","jc-klar","jc-regn","jc-fast"]));
 }
 /* ---------- bortaläge ---------- */
 function awayInfo(){
@@ -1482,7 +1547,7 @@ function shortcutsCard(){
   let b = "";
   if (z) b += row("#maskiner","plug","var(--warn)","Cupra Born", esc(chargeText(z))+' · '+f1(z["meter_power.current_session"])+' kWh');
   if (v) b += row("#maskiner","robot","var(--info)","Marie-Claude", esc(vacText(v))+' · '+f0(v.measure_battery)+' %');
-  if (m) b += row("#maskiner","grass","var(--ok)","Yuka", esc(mowLabel(m))+(m.measure_battery!=null?' · '+f0(m.measure_battery)+' %':''));
+  if (m) b += row("#maskiner","grass","var(--ok)","Jean-Claude", esc(mowLabel(m))+(m.measure_battery!=null?' · '+f0(m.measure_battery)+' %':''));
   if (ev){ const c = compOf(ev), opp = c && c.competitors.find(x=>!isHam(x)); if (opp) b += row("#sport","ball","var(--accent)","Hammarby"+(h.live?" spelar nu":""), 'mot '+esc(opp.team.shortDisplayName||opp.team.displayName)+' · '+dShort.format(Date.parse(ev.date))+' '+tFmt.format(Date.parse(ev.date))); }
   return b ? card({title:"Genvägar", ic:"chev"}, '<div class="list">'+b+'</div>') : "";
 }
@@ -1508,7 +1573,7 @@ function forgotOff(b){
   setCaps(m, [f.L.length ? (f.L.length > 1 ? "Släckte "+f.L.length+" lampor" : "Släckte lampan") : "", f.floor != null ? "golvvärmen är sänkt" : ""].filter(Boolean).join(", ").replace(/^./, c => c.toUpperCase()), b);
 }
 /* ---------- egna val för Hem, sparas på den här enheten ---------- */
-const HOME = [["morgon","Morgonkort, kl. 6–9",() => morningCard()],["kvall","Kvällskoll, från kl. 21",() => eveningCard()],["buss","Bussen vid Tullen",busCard],["snabb","Snabbval",quickCard],["koll","Att hålla koll på",watchCard],["manad","Månadsrapport, 1–7 varje månad",() => monthCard()],["kal","Familjens vecka",() => agendaCard()],["larm","Larm",alarmCard],["kam","Kameror",cameraCard],["genv","Genvägar",shortcutsCard],["el","El just nu",energyCard],["pris","Elpriset",priceChartCard],["tvatt","Tvätt och disk",washCard],["vecka","Veckans energi",weekCard],["elkoll","Husets el mot vädret",() => elkollCard()],["elhist","Elförbrukning över tid",powerHistCard],["elman","El per månad",elMonthCard]];
+const HOME = [["morgon","Morgonkort, kl. 6–9",() => morningCard()],["kvall","Kvällskoll, från kl. 21",() => eveningCard()],["buss","Bussen vid Tullen",busCard],["snabb","Snabbval",quickCard],["rop","Ropa i huset",() => ropCard()],["koll","Att hålla koll på",watchCard],["manad","Månadsrapport, 1–7 varje månad",() => monthCard()],["kal","Familjens vecka",() => agendaCard()],["larm","Larm",alarmCard],["kam","Kameror",cameraCard],["genv","Genvägar",shortcutsCard],["el","El just nu",energyCard],["pris","Elpriset",priceChartCard],["tvatt","Tvätt och disk",washCard],["vecka","Veckans energi",weekCard],["elkoll","Husets el mot vädret",() => elkollCard()],["elhist","Elförbrukning över tid",powerHistCard],["elman","El per månad",elMonthCard]];
 const HOME_KEY = "lilltjara.home", KID_KEY = "lilltjara.barn";
 function homeCfg(){
   if (!S.home){ const c = tvLS.get(HOME_KEY, null) || {}; S.home = {o:Array.isArray(c.o) ? c.o : null, h:Array.isArray(c.h) ? c.h : []}; }
@@ -1568,7 +1633,7 @@ function watchCard(){
 function viewHem(){
   const c = homeCfg(), fn = k => HOME.find(x => x[0] === k)[2](), foot = '<div class="btnrow" style="margin-top:16px"><button type="button" class="btn" data-act="homesheet">'+ic("gear",16)+'Ändra korten på Hem</button><a class="btn" href="#barn">'+ic("home",16)+'Min sida</a></div>';
   if (c.own) return '<div class="grid">'+heroCard()+forgotCard()+c.o.filter(k => !c.h.includes(k) || S.homeShow === k).map(fn).join("")+'</div>'+foot;
-  return '<div class="grid"><div class="stack">'+heroCard()+forgotCard()+morningCard()+eveningCard()+busCard()+quickCard()+'</div><div class="stack">'+watchCard()+monthCard()+agendaCard()+alarmCard()+cameraCard()+shortcutsCard()+'</div><div class="stack">'+energyCard()+priceChartCard()+washCard()+weekCard()+elkollCard()+powerHistCard()+elMonthCard()+'</div></div>'+foot;
+  return '<div class="grid"><div class="stack">'+heroCard()+forgotCard()+morningCard()+eveningCard()+busCard()+quickCard()+ropCard()+'</div><div class="stack">'+watchCard()+monthCard()+agendaCard()+alarmCard()+cameraCard()+shortcutsCard()+'</div><div class="stack">'+energyCard()+priceChartCard()+washCard()+weekCard()+elkollCard()+powerHistCard()+elMonthCard()+'</div></div>'+foot;
 }
 /* ---------- min sida: rum, lampor, musik, buss och matcher ---------- */
 function kidMatches(){
@@ -2099,7 +2164,7 @@ function mowSeason(){ const d = new Date(), m = d.getMonth()+1, y = d.getFullYea
 function mowRest(s){ if (s && /mow|work/i.test(s.mower_status||"")) return false; const r = cfg().mowRest, k = mowSeason(); return r && r.s === k ? !!r.on : k.endsWith("v"); }
 const mowLabel = s => mowRest(s) ? "Vintervila" : mowText(s.mower_status)||"Okänt";
 function mowRestRow(s){ const on = mowRest(s);
-  return '<div class="row" style="margin-top:14px;padding:12px;border-radius:13px;background:rgba(36,49,96,.45)"><span class="grow"><b>Vinterläge</b><div class="xs muted">'+(on ? (mowSeason().endsWith("v") ? "Yuka vilar och ger inga varningar. Väcks av sig själv 1 april." : "Yuka vilar och ger inga varningar.") : mowSeason().endsWith("v") ? "Av för den här vintern." : "Slås på av sig självt 1 november.")+'</div></span><button type="button" class="sw" role="switch" aria-checked="'+on+'" data-act="mowrest" aria-label="Vinterläge för Yuka"></button></div>'; }
+  return '<div class="row" style="margin-top:14px;padding:12px;border-radius:13px;background:rgba(36,49,96,.45)"><span class="grow"><b>Vinterläge</b><div class="xs muted">'+(on ? (mowSeason().endsWith("v") ? "Jean-Claude vilar och ger inga varningar. Väcks av sig själv 1 april." : "Jean-Claude vilar och ger inga varningar.") : mowSeason().endsWith("v") ? "Av för den här vintern." : "Slås på av sig självt 1 november.")+'</div></span><button type="button" class="sw" role="switch" aria-checked="'+on+'" data-act="mowrest" aria-label="Vinterläge för Jean-Claude"></button></div>'; }
 function mowText(v){ if (v==null||v==="") return null; const k = String(v).toLowerCase().replace(/\s+/g,"_"); return MOW[k] || String(v).replace(/_/g," ").replace(/^./,c=>c.toUpperCase()); }
 const mins = v => v==null||isNaN(v) ? "–" : v>=60 ? Math.floor(v/60)+" h "+Math.round(v%60)+" min" : Math.round(v)+" min";
 function carCard(){
@@ -2198,7 +2263,7 @@ function mowerSheet(d){
   const s = d.state, low = String(s.mower_status||"").toLowerCase(), mowing = /mow|work/.test(low), paused = /pause/.test(low), prob = /error|stuck|fault/.test(low) || s.alarm_generic === true, prog = s.measure_mow_progress;
   const fb = (id, label, icn, pri) => '<button type="button" class="btn'+(pri?" pri":"")+'" data-act="flow" data-id="'+id+'" data-done="'+label+'">'+ic(icn,14)+label+'</button>';
   const bump = s.mow_bumper_state, pos = String(s.mow_pos_level||"");
-  return sheetFrame("Yuka", zoneOf(d), '<span class="pill '+(mowRest(s)?"info":prob?"bad":mowing?"ok":paused?"warn":"")+'">'+esc(mowLabel(s))+'</span>',
+  return sheetFrame("Jean-Claude", zoneOf(d), '<span class="pill '+(mowRest(s)?"info":prob?"bad":mowing?"ok":paused?"warn":"")+'">'+esc(mowLabel(s))+'</span>',
     '<img class="mimg" src="'+YUKA_IMG+'" alt="" width="640" height="469" style="max-width:280px;margin-top:10px">'+
     '<div class="row" style="align-items:flex-end"><div class="grow"><span class="big num">'+f0(s.measure_battery)+'</span><span class="unit">% batteri</span></div><div style="text-align:right"><b class="num">'+(prog!=null?f0(prog)+" %":"–")+'</b><div class="xs muted">av gräsmattan klar</div></div></div>'+
     '<div class="bar" style="margin-top:10px;--bc:'+((s.measure_battery||0)<20?"var(--bad)":"var(--ok)")+'"><i style="width:'+clamp(s.measure_battery||0,0,100)+'%"></i></div>'+
@@ -2226,12 +2291,12 @@ function carSheet(d){
     '<div class="note">Bilens egen batterinivå finns inte i Homey. Räckvidden är räknad på 17 kWh per 100 km.</div>');
 }
 function mowerCard(){
-  const d = dev(DEV.mower); if (!d) return card({id:"yuka", title:"Gräsklipparen Yuka", ic:"grass", c:"var(--ok)"}, skel(2));
+  const d = dev(DEV.mower); if (!d) return card({id:"yuka", title:"Gräsklipparen Jean-Claude", ic:"grass", c:"var(--ok)"}, skel(2));
   const s = d.state, low = String(s.mower_status||"").toLowerCase(), mowing = /mow|work/.test(low), paused = /pause/.test(low), prob = /error|stuck|fault/.test(low) || s.alarm_generic === true, prog = s.measure_mow_progress;
-  const img = '<button type="button" class="imgbtn" data-act="msheet" data-k="mower" aria-label="Öppna mer om Yuka"><img class="mimg" src="'+YUKA_IMG+'" alt="Robotgräsklipparen Yuka" width="640" height="469" style="max-width:240px"></button><div class="xs muted" style="text-align:center;margin:-2px 0 10px">Tryck på bilden för mer</div>';
+  const img = '<button type="button" class="imgbtn" data-act="msheet" data-k="mower" aria-label="Öppna mer om Jean-Claude"><img class="mimg" src="'+YUKA_IMG+'" alt="Robotgräsklipparen Jean-Claude" width="640" height="469" style="max-width:240px"></button><div class="xs muted" style="text-align:center;margin:-2px 0 10px">Tryck på bilden för mer</div>';
   const fb = (id, label, icn, pri) => '<button type="button" class="btn'+(pri?" pri":"")+'" data-act="flow" data-id="'+id+'" data-done="'+label+'">'+ic(icn,14)+label+'</button>';
-  if (mowRest(s)) return card({id:"yuka", title:"Gräsklipparen Yuka", ic:"grass", c:"var(--ok)", right:'<span class="pill info">Vintervila</span>'}, img+(s.measure_battery!=null?'<div class="xs muted">Batteriet visade '+f0(s.measure_battery)+' % senast.</div>':'')+mowRestRow(s));
-  return card({id:"yuka", title:"Gräsklipparen Yuka", ic:"grass", c:"var(--ok)", right:'<span class="pill '+(mowRest(s)?"info":prob?"bad":mowing?"ok":paused?"warn":"")+'">'+esc(mowLabel(s))+'</span>'},
+  if (mowRest(s)) return card({id:"yuka", title:"Gräsklipparen Jean-Claude", ic:"grass", c:"var(--ok)", right:'<span class="pill info">Vintervila</span>'}, img+(s.measure_battery!=null?'<div class="xs muted">Batteriet visade '+f0(s.measure_battery)+' % senast.</div>':'')+mowRestRow(s));
+  return card({id:"yuka", title:"Gräsklipparen Jean-Claude", ic:"grass", c:"var(--ok)", right:'<span class="pill '+(mowRest(s)?"info":prob?"bad":mowing?"ok":paused?"warn":"")+'">'+esc(mowLabel(s))+'</span>'},
     img+'<div class="row" style="align-items:flex-end"><div class="grow"><span class="big num">'+f0(s.measure_battery)+'</span><span class="unit">% batteri</span></div><div style="text-align:right"><b class="num">'+(s.mow_blade_height!=null?f0(s.mow_blade_height)+" mm":"–")+'</b><div class="xs muted">klipphöjd</div></div></div>'+
     '<div class="bar" style="margin-top:10px;--bc:'+((s.measure_battery||0)<20?"var(--bad)":"var(--ok)")+'"><i style="width:'+clamp(s.measure_battery||0,0,100)+'%"></i></div>'+
     (prog!=null?'<div class="row xs muted" style="margin-top:10px;justify-content:space-between"><span>Klippningen: '+f0(prog)+' % klart'+(s.measure_mow_area!=null?' av '+f0(s.measure_mow_area)+' m²':'')+'</span><span>'+(s.measure_left_time!=null&&(mowing||paused)?mins(s.measure_left_time)+' kvar':'')+'</span></div><div class="bar" style="margin-top:4px;--bc:var(--info)"><i style="width:'+clamp(prog,0,100)+'%"></i></div>':'')+
@@ -2303,7 +2368,7 @@ function batData(){
   L.forEach(x => {
     const d = dev(x.id); if (!d || goneSensor(d)) return; const s = d.state || {}, n = sensName(d), z0 = zoneOf(d), z = z0 === n ? "" : z0, b = s.measure_battery != null ? s.measure_battery : x.b, low = s.alarm_battery != null ? s.alarm_battery === true : !!x.low;
     const q = !x.int && (x.av === false && x.t && Date.now()-x.t > QUIET_MIN*60000 ? (Date.now()-x.t)/60000 : quietMin(d)), o = {d, n, z, b, typ:x.typ, p:x.p};
-    if (x.id === DEV.mower && mowRest(s)) return R.level.push({...o, n:"Yuka", sub:"Vintervila, senast kända nivå", dim:1});
+    if (x.id === DEV.mower && mowRest(s)) return R.level.push({...o, n:"Jean-Claude", sub:"Vintervila, senast kända nivå", dim:1});
     if (q) return R.todo.push({...o, rank:1, sub:mid(z, "tyst i "+quietTxt(q)), tx:"Byt batteri", c:"warn"});
     if (/ajax/i.test(d.name)){ if (low) R.todo.push({...o, n:"Larmet", rank:0, sub:"Ajax-appen visar vilken enhet det gäller", tx:"Lågt batteri", c:"warn"}); else R.ok.push({...o, n:"Larmet", sub:"rapporterar inget lågt batteri"}); return; }
     if (!x.int && (low || (b != null && b < 20))) return R.todo.push({...o, rank:0, sub:mid(z, x.typ), tx:b != null ? f0(b)+" %" : "Lågt batteri", c:b != null && b < 10 ? "bad" : "warn"});
@@ -3311,7 +3376,7 @@ document.addEventListener("click", e => {
   else if (a === "uhdel"){ if (S.uhArm !== id){ S.uhArm = id; renderSheet(); } else { S.uhArm = null; S.sheet = null; renderSheet(); uhSave(uhItems().filter(x => x.id !== id), "Borttaget ur listan"); } }
   else if (a === "jump") jump(b.dataset.to);
   else if (a === "outoff") outOff(b);
-  else if (a === "mowrest"){ saveCfg({mowRest:{s:mowSeason(), on:b.getAttribute("aria-checked") !== "true"}}, b.getAttribute("aria-checked") === "true" ? "Vinterläget är av" : "Yuka är i vinterläge"); if (S.sheet) renderSheet(); }
+  else if (a === "mowrest"){ saveCfg({mowRest:{s:mowSeason(), on:b.getAttribute("aria-checked") !== "true"}}, b.getAttribute("aria-checked") === "true" ? "Vinterläget är av" : "Jean-Claude är i vinterläge"); if (S.sheet) renderSheet(); }
   else if (a === "mood") act("set_mood", {moodId:id}, "Ljusscenen är på", b);
   else if (a === "scene") applyScene(id, b);
   else if (a === "nibe") nibeSet(b.dataset.cap, !nibeOn(b.dataset.cap), b);
@@ -3407,6 +3472,12 @@ document.addEventListener("click", e => {
   else if (a === "notto") notTo(id.split(","));
   else if (a === "srcrun"){ runFlow(id, b.dataset.n+" hämtas", b, "advanced").then(() => { invalidate("list_variables", 5000); invalidate("list_variables", 12000); }); }
   else if (a === "sysall"){ S.sysAll = !S.sysAll; render(); }
+  else if (a === "rop") ropSend(b.dataset.k);
+  else if (a === "ropsheet"){ S.sheet = {kind:"rop"}; renderSheet(); }
+  else if (a === "ropplay") ropPlay(b.dataset.k);
+  else if (a === "ropsw") ropSave({[b.dataset.k]:b.getAttribute("aria-checked") !== "true"});
+  else if (a === "ropto"){ const k = b.dataset.k, l = ropCfg()[k]; ropSave({[k]:l.includes(id) ? l.filter(x => x !== id) : l.concat([id])}); }
+  else if (a === "ropstep"){ const c = ropCfg(), k = b.dataset.k, d = Number(b.dataset.d); if (k === "vol") ropSave({vol:Math.min(80, Math.max(5, c.vol+5*d))}); else { const i = k === "q0" ? 0 : 1, q = c.q.slice(); q[i] = (q[i]+d+24)%24; ropSave({q}); } }
   else if (a === "notsheet"){ S.sheet = {kind:"not"}; renderSheet(); }
   else if (a === "notopen"){ S.notOpen = Object.assign({}, S.notOpen, {[b.dataset.k]:!(S.notOpen||{})[b.dataset.k]}); renderSheet(); }
   else if (a === "notset") notSet(id.split(","), b.getAttribute("aria-checked") !== "true");
